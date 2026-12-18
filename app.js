@@ -192,7 +192,7 @@ $('#shops').onclick=()=>{
  open('채널 관리',`<p>연동한 사이트와 직접 추가한 채널만 주문 목록에 표시됩니다. 수동 채널을 해제해도 기존 주문은 보관됩니다. 비밀번호와 API 키는 입력하지 마세요. 네이버·쿠팡 판매 주문은 Google 로그인 및 판매자 API 설정이 필요합니다. 에이블리·지그재그·개인 구매는 수동 관리입니다.</p>
  <form>${channels.map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5)?esc(marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form>`)
- if(cloud){
+ if(cloud&&bridgeAvailable()){
  const refresh=document.createElement('button')
  refresh.textContent='판매 주문 동기화'
  refresh.onclick=async()=>{refresh.disabled=true;await refreshMarkets();refresh.textContent=marketState.filter(Boolean).join(' · ');refresh.disabled=false}
@@ -290,7 +290,7 @@ async function syncWebsite(){
  }finally{fetchingWeb=false}
 }
 window.addEventListener('message',e=>{
- if(!user||e.origin!==location.origin||e.source!==window||e.data?.source!=='noeul-extension')return
+ if(!bridgeAvailable()||!user||e.origin!==location.origin||e.source!==window||e.data?.source!=='noeul-extension')return
  if(e.data.id==='ready')syncWebsite()
  if(e.data.id==='status')updateWebStatus(e.data.data?.status||'다시 연결하세요')
 })

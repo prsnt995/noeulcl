@@ -66,6 +66,7 @@ export function login(){
  back.onclick=cloud?logout:()=>d.close()
 }
 export async function readMarkets(path="/sync",credentials){
+ if(location.origin!=='http://127.0.0.1:5189'||!['/sync','/naver/connect','/naver/disconnect'].includes(path))throw Error('로컬 앱 전용')
  const {data}=await client.auth.getSession()
  if(!data.session)throw Error('로그인 필요')
  const res=await fetch(path,{method:'POST',body:credentials?JSON.stringify(credentials):undefined,headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token}})

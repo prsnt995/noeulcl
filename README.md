@@ -11,7 +11,7 @@ Configure the following variable names outside the repository using your environ
 - For Supabase, apply `schema.sql` and `preferences.sql` once to an empty project. Configure Google OAuth in Supabase and allow the exact local redirect above. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Only the publishable key belongs on the client. Keep OAuth secrets in the provider console.
 - For Naver Smart Store, use 채널 관리 after signing in. App credentials entered here are retained in server memory for up to eight hours. The first session import checks seven days of changes. Later checks cover the last 24 hours.
 - For server-managed connections, set `NOEUL_OWNER_ID` to the designated Supabase user UUID. Naver uses `NAVER_CLIENT_ID` and `NAVER_CLIENT_SECRET`. Coupang uses `COUPANG_VENDOR_ID`, `COUPANG_ACCESS_KEY` and `COUPANG_SECRET_KEY`. Verify Coupang against an authorized seller account before relying on it.
-- For Noeul Web, load `NoeulSync` as an unpacked Chrome extension. Sign in, open 노을 웹, and approve the destination in the store admin tab. Keep both tabs open for five-minute polling. Pair again after a reload. The dashboard reads orders and stores them in the signed-in user's Supabase account. It does not write changes back to stores.
+- Noeul Web auto-sync requires a separately maintained local extension. Its administrator scripts are excluded from this repository. The hosted dashboard reads already synced orders from the signed-in account.
 - ABLY, Zigzag and personal purchases use manual entry. Select channels in 채널 관리. Hiding a channel preserves its records.
 
 ## Safety and verification

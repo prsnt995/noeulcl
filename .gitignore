@@ -26,3 +26,10 @@ coverage/
 *.zip
 .DS_Store
 Thumbs.db
+NoeulSync/
+*.har
+*.sql.gz
+*.dump
+*.bak
+*.pdf
+.vercel/

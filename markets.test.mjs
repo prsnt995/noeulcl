@@ -14,28 +14,6 @@ test('Reject unauthenticated marketplace calls',async()=>{
  await sync({method:'POST',headers:{origin:'http://127.0.0.1:5189'}},{writeHead(n){code=n;return this},end(){}})
  assert.equal(code,403)
 })
-import fetchWebsiteOrders from './NoeulSync/orders.js'
-test('Only Noeul website orders, one row per order, refunds distinct from returns',async()=>{
- const fixture={order_source:'website',order_number:'S1',created_at:'2026-12-17T15:00:00Z',total_amount:11000,items:[{quantity:1,product_name_ko:'셔츠'}],address:'private',customer_phone:'private'}
- const result=await fetchWebsiteOrders(async(path,opts)=>{
- assert.equal(opts.credentials,'same-origin')
- assert.ok(path.startsWith('/api/v1/admin/orders?source=website&'))
- const page=new URL(path,'https://www.noeul.me').searchParams.get('page')
- return Response.json({success:true,pagination:{totalPages:2},data:[{...fixture,order_status:'refunded'},{...fixture,order_status:'paid',order_source:'instagram'},...page==='2'?[{...fixture,order_number:'S2',order_status:'canceled'}]:[]]})
- })
- assert.deepEqual(result.rows.map(o=>o.status),[13,5])
- assert.equal(result.rows[0].date,'2026-12-18')
- assert.equal(JSON.stringify(result).includes('private'),false)
-})
-test('Admin access required',async()=>{
- for(const status of [401,403])assert.equal((await fetchWebsiteOrders(async()=>new Response(null,{status}))).rows,undefined)
-})
-test('Pending orders update to paid',async()=>{
- for(const [state,code] of [['pending_payment',10],['paid',0],['shipped',2],['delivered',3]]){
- const result=await fetchWebsiteOrders(async()=>Response.json({success:true,pagination:{totalPages:1},data:[{order_number:'S3',order_source:'website',order_status:state,created_at:'2026-12-18',total_amount:100}]}))
- assert.equal(result.rows[0].status,code)
- }
-})
 import {naver} from './markets.mjs'
 test('Naver paginated order changes, duplicate removal and delivery',async t=>{
  let calls=0
