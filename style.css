@@ -24,3 +24,24 @@ dialog{width:min(540px,95vw);padding:26px;color:inherit}dialog::backdrop{backgro
 .claims span{font-size:13px;color:#485d76}.claims p{margin:7px 0 0}.claimActions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.claimActions button{flex:1;min-width:98px;font-weight:600;color:#274c84;border-color:#ccd8ea}
 .claimActions button:hover{background:#eef4ff}.claimActions [data-claim="4"]{color:#b33726;border-color:#e9bbb2}.notice{font-size:13px;color:#854221;background:#fff4eb;border-radius:10px;padding:12px;line-height:1.6}
 #error{color:#b33726}#error:empty{display:none}dialog form{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+#makeLabel{width:100%;margin-bottom:15px;background:#23344d;color:white;border:none}
+#parcels .parcel{flex-wrap:wrap}#parcels .parcel>div{flex:1 1 155px;min-width:0;overflow-wrap:anywhere}
+.remember{display:flex;align-items:center}.remember input{width:17px;height:17px}
+.paperScroll{background:#eef1f6;overflow:auto;padding:12px}
+.labelPaper{width:100mm;height:150mm;margin:auto;padding:4mm;color:#000;background:white;font:10pt/1.32 Arial,"Malgun Gothic",sans-serif;letter-spacing:0;overflow-wrap:anywhere;display:flex;flex-direction:column}
+.labelPaper>div{padding:2.3mm 1mm;border-top:1px solid black;flex:none}
+.labelPaper b,.labelPaper small,.labelPaper strong{display:block;color:black;margin:0}
+.labelPaper small{font-size:8pt;margin-bottom:1mm}
+.labelPaper .labelHead{display:flex;align-items:center;justify-content:space-between;border:0}
+.labelHead b,.labelTo strong{font-size:15pt}.labelTo b{font-size:12pt;margin-bottom:2mm}
+.labelPaper .labelTo,.labelPaper .labelFoot{border-top:2px solid black}
+.labelPaper .labelFoot{margin-top:auto;font-size:10pt}.labelFoot small{margin:1mm 0 0}
+#printNow{background:#23344d;color:white}
+#printSheet{display:none}
+@media print{
+ @page{size:100mm 150mm;margin:0}
+ body:has(#printSheet)>:not(#printSheet),dialog::backdrop{display:none!important}
+ body:has(#printSheet),html:has(#printSheet){padding:0;margin:0;min-width:0;background:white}
+ #printSheet{display:flex;break-inside:avoid;height:149.8mm}
+}

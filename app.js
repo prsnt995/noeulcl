@@ -104,6 +104,7 @@ function edit(old,delivery=false){
  ${o.history.length?'<details><summary>처리 이력 ('+o.history.length+')</summary>'+o.history.map(h=>'<p>'+esc(h)+'</p>').join('')+'</details>':''}`)
  const f=$('form')
  if(old){
+  if($('#makeLabel'))$('#makeLabel').onclick=()=>labelForm(old)
   for(const b of dialog.querySelectorAll('[data-claim]'))b.onclick=()=>claimForm(old,+b.dataset.claim)
   if([4,5,6,7,8,9,12,13,14].includes(old.status)){
    f.elements.status.disabled=true
@@ -208,7 +209,7 @@ $('#shops').onclick=()=>{
  savePreferences()
 }
 $('#shipping').onclick=()=>{
- const items=scope().scoped.filter(o=>[0,1,2,3,6,8].includes(o.status))
+ const items=scope().scoped.filter(printable)
  open('송장 관리',`<p>${modes[mode]} · ${items.length}건 · 송장번호를 복사해 택배사에서 조회하세요. 운송장 발급 및 배송 상태 변경은 자동으로 처리되지 않습니다.</p>
  <input id="findParcel" placeholder="주문번호, 상품명, 송장번호 검색" type="search">
  <div id="parcels"></div>`)
@@ -219,12 +220,13 @@ $('#shipping').onclick=()=>{
  const link=trackingSites[o.carrier]
  return `<div class="parcel"><div><strong>${esc(o.product)}</strong><small>${esc(o.num)} · ${states[o.status]}</small><small>${+o.carrier?carriers[o.carrier]:''} ${esc(o.tracking)||'송장 미등록'}</small></div>
  ${o.tracking?`<button data-copy="${i}">복사</button>${link?`<a href="${link}" target="_blank" rel="noopener noreferrer">조회 ↗</a>`:''}`:''}
- <button data-edit="${i}">${o.tracking?'수정':'송장 등록'}</button></div>`
+ <button data-label="${i}">라벨 인쇄</button><button data-edit="${i}">${o.tracking?'수정':'송장 등록'}</button></div>`
  }).join('')||'<p>표시할 주문이 없습니다.</p>'
  }
  $('#findParcel').oninput=draw
  $('#parcels').onclick=async e=>{
  const b=e.target
+ if(b.dataset.label!==undefined)labelForm(items[b.dataset.label])
  if(b.dataset.edit!==undefined)edit(items[b.dataset.edit],true)
  if(b.dataset.copy!==undefined){
  try{await navigator.clipboard.writeText(items[b.dataset.copy].tracking);b.textContent='복사됨'}catch{b.textContent='직접 복사'}
@@ -366,7 +368,7 @@ function claimPanel(o){
  const actions=claimActions(o)
  const c=o.claim
  return `<div class="claims">
- <div class="row"><strong>클레임 관리</strong><span>${states[o.status]}</span></div>
+ ${printable(o)?'<button id="makeLabel" type="button">배송 라벨 인쇄</button>':""}<div class="row"><strong>클레임 관리</strong><span>${states[o.status]}</span></div>
  ${c?'<p>'+[c.stamp,claimLabel(c.action),c.reason,c.replacement,c.tracking].filter(Boolean).map(esc).join(' · ')+'</p>':''}
  ${actions.length?'<div class="claimActions">'+actions.map(a=>'<button type="button" data-claim="'+a+'">'+claimLabel(a)+'</button>').join('')+'</div>':'<p>현재 상태에서 처리할 추가 요청이 없습니다.</p>'}
  </div>`
@@ -417,5 +419,76 @@ function claimForm(o,action){
    $('#backOrder').disabled=false
    dialog.querySelector('button').disabled=false
   }
+ }
+}
+
+function printable(o){return [0,1,2,3,6,8,9].includes(o.status)}
+function labelForm(o,draft){
+ if(!printable(o))return
+ const data=draft||{recipient:o.person,carrier:o.carrier||0,tracking:o.tracking,...o.shippingLabel}
+ const fields=[
+  ['recipient','받는 분',30],['phone','연락처',20],['postal','우편번호',10],['tracking','송장번호',35],
+  ['address','배송 주소 (상세 주소 포함)',120],['sender','보내는 분',30],['senderPhone','발송인 연락처',20],
+  ['from','보내는 주소',100],['note','배송 요청 사항',60]]
+ open('배송 라벨',`<p>${esc(o.num)} · ${esc(o.product)} · ${esc(o.qty)}개</p>
+ <form id="labelForm">
+ <label class="wide">택배사<select name="carrier" required>${options(carriers,data.carrier).replace('value="0"','value="" disabled')}</select></label>
+ ${fields.map(([k,title,max])=>`<label class="${max>35?'wide':''}">${title}${['note','tracking'].includes(k)?' (선택)':''}<input name="${k}" maxlength="${max}" value="${esc(data[k])}" ${['note','tracking'].includes(k)?'':'required'} autocomplete="off"></label>`).join('')}
+ <div class="wide notice">100 × 150 mm 주소 라벨입니다. 택배사 공식 운송장이나 집하 예약을 대신하지 않습니다. 인쇄만 하면 입력한 정보는 저장되지 않습니다.</div>
+ ${area==='demo'?'':'<label class="wide remember"><input type="checkbox" name="remember" '+(draft?.remember?'checked':'')+'> 주소와 송장 정보를 이 주문에 저장</label>'}
+ <div role="alert" id="error" class="wide"></div>
+ <button type="button" id="backLabel">주문 상세</button><button class="primary">미리보기</button></form>`)
+ dialog.scrollTop=0
+ $('#backLabel').onclick=()=>edit(o)
+ $('#labelForm').onsubmit=e=>{
+  e.preventDefault()
+  const d=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v.trim()]))
+  if(!+d.carrier||fields.some(([k])=>!['note','tracking'].includes(k)&&!d[k]))return $('#error').textContent='필수 항목을 입력하세요.'
+  previewLabel(o,d)
+ }
+}
+function previewLabel(o,d){
+ open('인쇄 미리보기',`<p>100 × 150 mm · 실제 크기 · 여백 없음 · 머리글/바닥글 끄기</p>
+ <div class="paperScroll"><div class="labelPaper">
+ <div class="labelHead"><b>${esc(carriers[d.carrier])}</b><span>${area==='demo'?'견본 · ':''}주소 라벨</span></div>
+ <div class="labelTo"><small>받는 분 · ${esc(d.postal)}</small><b>${esc(d.recipient)}　${esc(d.phone)}</b><strong>${esc(d.address)}</strong></div>
+ <div><small>보내는 분</small><b>${esc(d.sender)}　${esc(d.senderPhone)}</b>${esc(d.from)}</div>
+ <div><small>상품 · ${esc(o.qty)}개</small>${esc(o.product)}　${esc(o.option)}</div>
+ ${d.note?'<div>요청 · '+esc(d.note)+'</div>':''}
+ <div class="labelFoot"><b>송장　${esc(d.tracking||'미등록')}</b>주문　${esc(o.num)}<small>택배사 공식 운송장이 아닙니다</small></div>
+ </div></div>
+ <p id="error" role="alert"></p><div class="claimActions"><button id="revise">수정</button><button class="primary" id="printNow">${d.remember?'저장 후 ':''}인쇄 / PDF</button></div>`)
+ dialog.scrollTop=0
+ $('#revise').onclick=()=>labelForm(o,d)
+ const paper=$('.labelPaper'),print=$('#printNow')
+ if(paper.scrollHeight>paper.clientHeight+1||paper.scrollWidth>paper.clientWidth+1){
+  $('#error').textContent='라벨 크기를 초과했습니다. 입력 내용을 줄여주세요.'
+  print.disabled=true
+ }
+ print.onclick=async()=>{
+  print.disabled=true
+  const close=dialog.querySelector('button')
+  close.disabled=$('#revise').disabled=true
+  dialog.oncancel=e=>e.preventDefault()
+  try{
+   if(d.remember){
+    if(syncBusy||!orders.includes(o))throw Error()
+    const {carrier,tracking,remember,...shippingLabel}=d
+    const n={...o,carrier,tracking,shippingLabel,history:[new Date().toLocaleString('ko-KR')+' · 배송 라벨 저장',...o.history]}
+    const next=orders.map(x=>x===o?n:x)
+    if(area==='cloud')await saveCloud(n,o)
+    else localStorage.setItem('orders-'+area,JSON.stringify(next))
+    orders=next
+    o=n
+    d.remember=''
+    print.textContent='인쇄 / PDF'
+    render()
+   }
+   const copy=paper.cloneNode(true)
+   copy.id='printSheet'
+   document.body.append(copy)
+   try{window.print()}finally{copy.remove()}
+  }catch{$('#error').textContent='저장 또는 인쇄 실패 · 주문 상태와 연결을 확인하세요.'}
+  finally{dialog.oncancel=null;close.disabled=$('#revise').disabled=print.disabled=false}
  }
 }
