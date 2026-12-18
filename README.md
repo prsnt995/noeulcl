@@ -4,6 +4,8 @@ Korean order dashboard for local use. Run `node server.mjs` with Node.js 24 and 
 
 ## Private setup
 
+Vercel runs `node deploy.mjs` and serves only the four browser files in `dist`. With no settings, the hosted dashboard supports demo and device storage. For cloud login, set the two public Supabase settings below in Vercel and allow the exact production origin with a trailing slash in Supabase Auth. Browser users can see these public settings. Keep seller credentials and the Chrome bridge on the local computer. Refresh the hosted dashboard to see changes synced from that computer after cloud login.
+
 Configure the following variable names outside the repository using your environment or a private secret manager. No configuration values ship with this project.
 
 - For Supabase, apply `schema.sql` and `preferences.sql` once to an empty project. Configure Google OAuth in Supabase and allow the exact local redirect above. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Only the publishable key belongs on the client. Keep OAuth secrets in the provider console.

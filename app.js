@@ -225,6 +225,7 @@ $('#shipping').onclick=()=>{
  draw()
 }
 function connectNaver(){
+ if(location.protocol==='https:')return toast('네이버 연결은 PC 로컬 앱에서 진행하세요.')
  open('네이버 스마트스토어 연결',`<p><a target="_blank" rel="noopener noreferrer" href="https://apicenter.commerce.naver.com/ko">네이버 커머스API센터 ↗</a>에서 내 스토어 애플리케이션의 주문 조회 권한을 확인하세요. 개인 구매 내역은 지원하지 않습니다.</p>
  <p>최근 24시간에 변경된 판매 주문을 조회하고 내 Supabase에 저장합니다. 대시보드가 열려 있으면 5분마다 확인합니다. 네이버 비밀번호를 입력하지 마세요.</p>
  <form autocomplete="off"><label class="wide">애플리케이션 ID<input name="client_id" required maxlength="150" autocomplete="off"></label>
@@ -306,6 +307,11 @@ async function connectWeb(){
 let syncBusy=false,marketState=['설정 필요','설정 필요','','','','로그인 필요']
 async function refreshMarkets(path,credentials){
  if(syncBusy||!user||area!=='cloud')return
+ if(location.protocol==='https:'){
+  marketState[0]='마켓 연동은 PC 로컬 앱에서 진행하세요.'
+  marketState[1]=''
+  return
+ }
  syncBusy=true
  try{
  let count=0
@@ -336,6 +342,7 @@ async function refreshMarkets(path,credentials){
 }
 authenticate().then(load).then(()=>{
  if(cloud){
+ if(location.protocol==='https:')return
  const direct=document.createElement('button')
  direct.id='directStatus';direct.onclick=connectWeb
  $('#date').replaceWith(direct)
