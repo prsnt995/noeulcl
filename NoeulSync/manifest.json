@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Noeul Orders · 노을 웹 주문 연동",
+  "version": "1.0.0",
+  "description": "승인한 노을 관리자 주문을 이 컴퓨터의 Noeul Orders로 읽어옵니다.",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "dashboard.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.noeul.me/admin/orders*"
+      ],
+      "js": [
+        "orders.js",
+        "admin.js"
+      ]
+    }
+  ]
+}
