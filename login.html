@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>노을 | 통합 주문 관리</title>
+<style id="entryStyle">
+*{box-sizing:border-box}
+body{margin:0;background:#faf9f6;color:#231f1b;font:14px Arial,'Malgun Gothic',sans-serif;min-height:100svh;display:grid;place-items:center;padding:36px 20px}
+main{width:min(100%,370px);text-align:center}
+.sun{width:58px;display:block;margin:0 auto 13px}
+h1{font:normal 53px/1 'Times New Roman',serif;letter-spacing:.16em;padding-left:.16em;margin:0 0 38px}
+label{display:block;text-align:left;font-weight:600;font-size:13px;margin:18px 0 8px}
+input,button{font:inherit;color:inherit;border:1px solid #d9d5cd;border-radius:6px;background:#fffefa;width:100%;height:50px;padding:0 15px}
+input:focus{outline:1.5px solid #975038}input::placeholder{color:#89847e}
+button{cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
+button:hover{border-color:#42362f}
+.primary{background:#26221f;color:white;margin-top:23px;border:0;font-size:15px}
+.primary:hover{background:#493c34}
+.pass{position:relative}.eye{position:absolute;right:0;top:0;width:48px;border:none;background:none;padding:0;color:#736b64}
+.or{display:flex;align-items:center;gap:14px;font-size:12px;color:#776e66;margin:17px 0}
+.or:before,.or:after{content:'';flex:1;height:1px;background:#e4e0d9}
+footer{margin-top:37px;display:flex;justify-content:center;align-items:center;gap:14px;color:#564e47;font-size:14px}
+a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:7px;border-left:1px solid #d1cbc3;padding-left:14px}
+a:hover{text-decoration:underline}
+output{display:block;font-size:13px;color:#90452e}output:not(:empty){margin-top:15px}
+@media(max-height:660px){h1{margin-bottom:22px;font-size:43px}footer{margin-top:24px}body{padding-block:20px}}
+</style>
+<body>
+<main><form id="entryForm" method="post">
+<svg class="sun" viewBox="0 0 60 36" aria-hidden="true"><path d="M9 23a21 21 0 0 1 42 0" fill="#b45e3e"/><path d="M1 25h58M11 29h38M21 33h18" fill="none" stroke="#b45e3e" stroke-width="1.5"/></svg>
+<h1>NOEUL</h1>
+<label for="email">이메일</label><input id="email" type="email" placeholder="이메일 주소를 입력해 주세요" autocomplete="username" required>
+<label for="pw">비밀번호</label><div class="pass"><input type="password" id="pw" placeholder="비밀번호를 입력해 주세요" autocomplete="current-password" required>
+<button type="button" class="eye" aria-label="비밀번호 보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<button class="primary">로그인</button>
+<div class="or">또는</div>
+<button type="button" class="google"><svg width="18" viewBox="0 0 24 24" fill="none" stroke-width="4.5"><path stroke="#4285f4" d="M12 12h9.4q.4 5-3.4 7.6"/><path stroke="#34a853" d="M18 19.6A9.7 9.7 0 0 1 3.3 16"/><path stroke="#fbbc05" d="M3.3 16a9.7 9.7 0 0 1 0-8"/><path stroke="#ea4335" d="M3.3 8A9.7 9.7 0 0 1 18.5 5"/></svg>Google로 로그인</button>
+<output aria-live="polite"></output>
+</form>
+<footer><span>Parshant Tanwar</span><a href="tel:01083615305"><svg width="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 3h5l2 5-3 3q2 4 6 6l3-3 5 2v4q0 2-3 2C10 21 3 14 2 5q0-2 2-2Z"/></svg>010-8361-5305</a></footer>
+</main>
+<template id="workspaceTemplate"></template>
+<script type="module" src="/entry.js"></script>
+</body></html>
