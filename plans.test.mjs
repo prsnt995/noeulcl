@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {prices,remaining,description,html} from './plans.js'
 
 test('only offered prepaid terms are listed',()=>{
- assert.deepEqual(prices,{3:550000,6:1500000,12:2800000})
+ assert.deepEqual(prices,{3:550000,6:1000000,12:1400000})
 })
 test('remaining trial days round up until exact expiration',()=>{
  const now=Date.parse('2026-12-19T00:00:00+09:00')
