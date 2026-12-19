@@ -1,3 +1,25 @@
+// "today" is the dashboard's Korean calendar date. Price is the order total.
+export function salesSeries(orders,today,period){
+ const monthly=period===12
+ const buckets=new Map()
+ for(let i=period-1;i>=0;i--){
+  const d=new Date(today+'T00:00:00Z')
+  if(monthly)d.setUTCMonth(d.getUTCMonth()-i,1)
+  else d.setUTCDate(d.getUTCDate()-i)
+  const date=d.toISOString().slice(0,monthly?7:10)
+  buckets.set(date,{date,value:0,count:0})
+ }
+ for(const o of orders){
+  if(o.mode!==1||![0,1,2,3,8,9].includes(o.status)||!o.date||o.date>today)continue
+  const bucket=buckets.get(monthly?String(o.date).slice(0,7):o.date)
+  const amount=Number(o.price)
+  if(!bucket||!Number.isFinite(amount)||amount<0)continue
+  bucket.value+=amount
+  bucket.count++
+ }
+ return [...buckets.values()]
+}
+
 export function isNoeulProduction(origin){
  return origin==='https://www.noeulcl.com'||origin==='https://noeulcl.vercel.app'
 }

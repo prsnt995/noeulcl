@@ -232,3 +232,17 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 #siteForm:has(#siteTest[hidden]) #siteSave,#sellerForm:has(#sellerTest[hidden]) #sellerSave{grid-column:2;height:auto;min-height:40px;white-space:normal}
 #siteForm details{border-top:1px solid var(--line);padding-top:9px;min-width:0}
 @media(max-width:540px){.connectChoices #newSite{flex-basis:100%}#sellerSave,#siteSave{padding:7px!important;font-size:12px}}
+
+#salesPanel{background:white;border:1px solid var(--line);border-radius:15px;margin:0 0 18px;padding:14px 20px}
+#salesPanel summary{cursor:pointer;font-size:15px}
+#salesTotal{margin-left:14px;color:#c34427;font-weight:700;font-variant-numeric:tabular-nums}
+.salesHead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:6px 0 12px;font-size:12px;color:#616c7d}
+#salesPanel .switch button{padding:0 11px;height:26px}
+#salesPlot{display:flex;height:94px;margin:0 0 28px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 33.333%)}
+#salesPlot button{flex:1;position:relative;height:100%;padding:0;border:0;background:transparent;align-items:flex-end}
+#salesPlot span{width:68%;max-width:48px;min-height:2px;background:#9ebcfb;border-radius:5px 5px 0 0}
+#salesPlot .picked span{background:var(--red)}
+#salesPlot small{position:absolute;top:calc(100% + 5px);font-size:11px;color:#687286;font-weight:400}
+#salesRead{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px}
+#salesPanel>small{color:#697384}
+@media(max-width:600px){#salesPanel{padding:12px}#salesTotal{font-size:13px;margin-left:6px}#salesPlot small{font-size:10px}.salesHead{margin-top:10px}}

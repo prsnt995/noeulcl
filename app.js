@@ -1,4 +1,5 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {salesSeries} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -76,6 +77,41 @@ function quickItems(o){
 function packing(o){
  return orderLines(o).map(x=>`<div class="product packing">${picture(x.product)}<div><strong>${esc(x.product)}</strong><small>${esc(x.size?'사이즈 '+x.size:'옵션 / 사이즈')}${x.option?' · '+esc(x.option):x.size?'':' · 미제공'}</small></div><b>${esc(x.qty)}개</b></div>`).join('')
 }
+let salesRange=7
+function drawSales(base,source){
+ const panel=$('#salesPanel')
+ panel.hidden=group!==0||mode===2
+ if(panel.hidden)return
+ const data=salesSeries(base,day(),salesRange)
+ const peak=Math.max(...data.map(d=>d.value))
+ const sum=data.reduce((n,d)=>n+d.value,0)
+ const count=data.reduce((n,d)=>n+d.count,0)
+ $('#salesTotal').textContent=fmt(sum)+'원 · '+fmt(count)+'건'
+ $('#salesSource').textContent=source+' · '+data[0].date+' ~ '+data.at(-1).date
+ for(const btn of panel.querySelectorAll('[data-range]')){
+  const active=+btn.dataset.range===salesRange
+  btn.classList.toggle('active',active)
+  btn.setAttribute('aria-pressed',String(active))
+  btn.onclick=()=>{salesRange=+btn.dataset.range;drawSales(base,source)}
+ }
+ const plot=$('#salesPlot'),read=$('#salesRead')
+ const describe=d=>d.date+' · '+fmt(d.value)+'원 · '+fmt(d.count)+'건'
+ plot.innerHTML=data.map((d,i)=>{
+  const label=salesRange===12?Number(d.date.slice(-2))+'월':d.date.slice(5).replace('-','/')
+  const tick=salesRange!==30||[1,7,13,19,25,28].includes(i)
+  return `<button aria-label="${describe(d)}" data-point="${i}"><span style="height:${peak?d.value/peak*100:0}%"></span><small>${tick?label:''}</small></button>`
+ }).join('')
+ function show(i){
+  plot.querySelector('.picked')?.classList.remove('picked')
+  plot.children[i].classList.add('picked')
+  read.textContent=describe(data[i])
+ }
+ for(const bar of plot.children){
+  bar.onpointerenter=bar.onfocus=bar.onclick=()=>show(+bar.dataset.point)
+ }
+ if(count)show(data.findIndex(d=>d.value===peak))
+ else read.textContent='이 기간에 집계된 판매 주문이 없습니다.'
+}
 function render(){
  const identity=prefs.name||user?.email||'내 계정'
  $('#googleEntry').textContent=cloud?identity.slice(0,2).toUpperCase():'Google 로그인'
@@ -88,6 +124,7 @@ function render(){
  $('#modes').innerHTML=buttons(modes,mode)
  const {available,visible,scoped:base,tab:selected}=scope()
  const source=selected<0?'전체 채널':channels[selected]
+ drawSales(base,source)
  $('#sourceName').textContent=source
  $('#sourceInfo').textContent=area==='demo'?'체험 데이터':selected<0?available.length+'개 채널 · '+visible.length+'건':connectionInfo(selected)
  $('#connections').onclick=()=>$('#shops').click()
