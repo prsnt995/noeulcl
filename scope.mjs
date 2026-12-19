@@ -95,3 +95,12 @@ export function planDispatch(selected,orders,inventory){
   return {...order,status:2,carrier,tracking:tracking.trim(),fulfillment:{parts,sent:false}}
  })
 }
+
+export function nextSyncChannel(indexes,lastAttempt,now){
+ let oldest=Infinity,selected
+ for(const i of indexes){
+  const time=lastAttempt.get(i)??-Infinity
+  if(time<oldest&&now-time>=300000){selected=i;oldest=time}
+ }
+ return selected
+}

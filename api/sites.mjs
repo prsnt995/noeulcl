@@ -35,7 +35,7 @@ export default async function handler(req,res){
   if(!user.id||!user.email_confirmed_at)return fail(401,'login')
  }catch{return fail(503,'auth')}
  if(!allowed(user.id))return fail(429,'limit')
- let site,action,channel,owner
+ let site,action,channel,owner,provider
  try{
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
@@ -43,6 +43,7 @@ export default async function handler(req,res){
   requireOK(['test','sync'].includes(action))
   channel=body.channel??6
   requireOK(Number.isSafeInteger(channel)&&([0,1].includes(channel)||channel>=6))
+  provider=channel
   owner=channel<6?user.id+':seller:'+channel:user.id
   if(action==='test')site=settings(body,channel)
   else{
@@ -55,18 +56,24 @@ export default async function handler(req,res){
    const [row]=await saved.json()
    if(channel>=6)requireOK(Array.isArray(row.settings.websites)&&channel-6<row.settings.websites.length)
    const entry=channel<6?row.settings.sellers[channel]:row.settings.websites[channel-6]
-   site=settings(unseal(entry.token,owner,key),channel)
+   if(channel>=6&&entry.provider!=null){
+    requireOK(entry.provider===0||entry.provider===1)
+    provider=entry.provider
+    owner=user.id+':seller:'+provider
+   }
+   if(body.connectionId!=null)requireOK(body.connectionId===entry.connectionId)
+   site=settings(unseal(entry.token,owner,key),provider)
    requireOK(new URL(site.endpoint).hostname===entry.host)
   }
  }catch{return fail(400,'settings')}
  let data
  try{
-  if(channel===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
-  else if(channel===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
+  if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
+  else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
   else data=await download(site)
- }catch{return fail(422,channel<6?'seller':'connection')}
+ }catch{return fail(422,provider<6?'seller':'connection')}
  try{
-  const rows=channel<6?data:normalize(data)
+  const rows=provider<6?data.map(row=>({...row,channel})):normalize(data,site.mapping)
   requireOK(rows.every(x=>x.product&&Number.isSafeInteger(x.qty)&&x.qty>0&&Number.isFinite(x.price)))
   if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,token:seal(site,owner,key)})
   return res.status(200).json({rows})

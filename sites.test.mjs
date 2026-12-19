@@ -62,7 +62,7 @@ test('test connection, encrypted settings and retrieval for a simulated seller',
  t.mock.method(globalThis,'fetch',async url=>{
   const path=new URL(url).pathname
   if(path==='/auth/v1/user')return Response.json({id:'abc',email_confirmed_at:'ok'})
-  if(path==='/rest/v1/order_preferences')return Response.json([{settings:{sellers:{0:entry}}}])
+  if(path==='/rest/v1/order_preferences')return Response.json([{settings:{sellers:{0:entry},websites:Array(500).fill({...entry,provider:0,connectionId:"shop-500"})}}])
   if(path.endsWith('/oauth2/token'))return Response.json({access_token:'sample'})
   if(path.endsWith('/last-changed-statuses'))return Response.json({data:{lastChangeStatuses:[{productOrderId:'abc'}]}})
   if(path.endsWith('/query'))return Response.json({data:[{order:{orderDate:'2026-10-01T12:00:00Z'},productOrder:{productOrderId:'abc',productOrderStatus:'PAYED',productName:'Shirt',productOption:'M',quantity:2,totalPaymentAmount:1000}}]})
@@ -78,4 +78,38 @@ test('test connection, encrypted settings and retrieval for a simulated seller',
  await handler({...req,body:{action:'sync',channel:0}},res)
  assert.equal(res.code,200)
  assert.equal(res.body.rows[0].qty,2)
+ await handler({...req,body:{action:'sync',channel:505,connectionId:'shop-500'}},res)
+ assert.equal(res.code,200)
+ assert.equal(res.body.rows[0].channel,505)
+ for(const [channel,connectionId] of [[506,'shop-500'],[505,'wrong'],[6.1,'shop-500']]){
+  await handler({...req,body:{action:'sync',channel,connectionId}},res)
+  assert.equal(res.code,400)
+ }
+})
+
+test('custom nested fields work across encrypted connection saves',()=>{
+ const mapping={list:'response.orders',order_number:'id',customer_name:'buyer.name',items:'lines',product:'title',quantity:'units',status:'state',statuses:{DONE:'paid'}}
+ const key=randomBytes(32)
+ const site=config(unseal(seal(config({...example,mapping}),'alex',key),'alex',key))
+ const [row]=normalize({response:{orders:[{id:89,buyer:{name:'Alex'},date:'2026-01-01',total_amount:'3500',state:'DONE',lines:[{title:'A',units:'2'}]}]}},site.mapping)
+ assert.equal(row.num,'89')
+ assert.equal(row.person,'Alex')
+ assert.equal(row.qty,2)
+ assert.equal(row.status,0)
+ assert.equal(row.price,3500)
+ for(const mapping of [{price:'key'},{list:'__proto__.items'},{statuses:{X:'unknown'}},{list:3}]){
+  assert.throws(()=>config({...example,mapping}))
+ }
+})
+test('sync reaches every eligible channel before repeating',async()=>{
+ const {nextSyncChannel}=await import('./scope.mjs')
+ const ids=Array.from({length:500},(_,i)=>i+6)
+ const last=new Map()
+ for(let i=0;i<ids.length;i++){
+  const id=nextSyncChannel(ids,last,i*6000)
+  assert.equal(id,ids[i])
+  last.set(id,i*6000)
+ }
+ assert.equal(nextSyncChannel(ids,last,3000000),6)
+ assert.equal(nextSyncChannel([505],last,3000000),undefined)
 })

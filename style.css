@@ -211,3 +211,7 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 #tabs{overflow-x:auto;flex-wrap:nowrap}
 #tabs button{flex-shrink:0}
 @media(max-width:620px){.opsSummary>div{font-size:11px;padding:9px}.opsLine>div:first-of-type{min-width:75%}.opsLine input:not([type]){flex:1}}
+.storeActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.storeActions input{width:100%;min-width:0}
+.sitePanel .webItem[hidden]{display:none}
+#siteForm textarea{display:block;width:100%;box-sizing:border-box;padding:10px;font:13px/1.5 monospace;resize:vertical}
