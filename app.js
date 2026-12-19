@@ -25,14 +25,15 @@ const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const day=(ago=0)=>new Date(Date.now()+32400000-86400000*ago).toISOString().slice(0,10)
 const fmt=n=>Number(n).toLocaleString('ko-KR')
 const options=(arr,v)=>arr.map((s,i)=>`<option value="${i}" ${i==v?'selected':''}>${esc(s)}</option>`).join('')
-const demo=()=>Array.from({length:24},(_,i)=>({
+const demo=()=>Array.from({length:54},(_,i)=>({
  id:crypto.randomUUID(),mode:i%3===1?2:1,channel:i%5,date:day(Math.floor(i/4)),num:'NO-'+day(Math.floor(i/4)).slice(2).replaceAll('-','')+'-'+(528-i),
  product:['소프트 케이블 니트','데일리 와이드 데님','클래식 미니 숄더백','울 블렌드 가디건','코튼 오버핏 셔츠','플리츠 롱 스커트'][i%6],
  option:['오트밀 / FREE','중청 / M','블랙','로즈 / S','아이보리 / L','차콜 / M'][i%6],
- person:['김지우','모먼트','이수빈','박하은','오브제','윤서연'][i%6],price:[39000,42800,29000,56000,32000,38900][i%6],qty:1,status:[0,1,2,6,3,8,0,4,3,2,1,0,3,3,2,3,3,0,2,3,3,1,3,3][i],history:[]}))
+ person:['김지우','모먼트','이수빈','박하은','오브제','윤서연'][i%6],price:[39000,42800,29000,56000,32000,38900][i%6],qty:1,status:[0,1,2,6,3,8,0,4,3,2,1,0,3,3,2,3,3,0,2,3,3,1,3,3][i%24],history:[]}))
 let area=cloud?'cloud':localStorage.area==='local'?'local':'demo',orders=[],mode=0,tab=-1,group=0,page=0,shown=[]
 const names=['전체 주문','신규 주문','배송 관리','처리 대기','취소 관리','반품 관리','교환 관리']
 const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12],[4,5,14],[6,7,12,13],[8,9]]
+const pageSize=50
 const dialog=$('dialog')
 function toast(s){$('output').textContent=s;$('output').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('output').hidden=true,3300)}
 function scope(){return channelScope(channels,orders,area,prefs,mode,tab)}
@@ -65,6 +66,13 @@ function phoneFor(o){return o.phone||o.shippingLabel?.phone||''}
 function itemSummary(o){
  return orderLines(o).map(x=>[x.product,x.option,x.size&&'사이즈 '+x.size,x.qty+'개'].filter(Boolean).join(' · ')).join(' / ')
 }
+function quickItems(o){
+ const lines=orderLines(o)
+ const names=[...new Set(lines.map(x=>x.product))]
+ const short=names[0]+(names.length>1?' 외 '+(names.length-1)+'종':'')
+ const options=lines.map(x=>[x.option,x.size].filter(Boolean).join(' ')||'미제공').map((v,i)=>lines.length===1?v:v+' ×'+lines[i].qty).join(' / ')
+ return `<div class="quickItems" title="${esc(itemSummary(o))}"><strong>${esc(short)}</strong><span>${esc(options)}</span><b>${esc(o.qty)}개</b></div>`
+}
 function packing(o){
  return orderLines(o).map(x=>`<div class="product packing">${picture(x.product)}<div><strong>${esc(x.product)}</strong><small>${esc(x.size?'사이즈 '+x.size:'옵션 / 사이즈')}${x.option?' · '+esc(x.option):x.size?'':' · 미제공'}</small></div><b>${esc(x.qty)}개</b></div>`).join('')
 }
@@ -95,10 +103,10 @@ function render(){
  if(!available.length)$('#chooseSite').onclick=()=>$('#shops').click()
  const q=$('#query').value.trim().toLowerCase(),st=+$('#status').value,d=+$('#period').value
  shown=all.filter(o=>(tab<0||o.channel===tab)&&(st<0||o.status===st)&&(!d||o.date>=day(d-1)&&o.date<=day())&&[o.num,o.orderNumber,o.product,o.person,phoneFor(o),o.tracking,o.option,o.size,o.alias,o.claim?.tracking,o.claim?.reason,o.claim?.replacement].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))
- page=Math.min(page,Math.max(0,Math.ceil(shown.length/10)-1))
+ page=Math.min(page,Math.max(0,Math.ceil(shown.length/pageSize)-1))
  $('#export').disabled=!shown.length
- $('#list').innerHTML=shown.slice(page*10,page*10+10).map((o,i)=>`<tr data-id="${page*10+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+(o.channel===0?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${packing(o)}</td><td>${esc(o.person)}<small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span></td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
- $('footer').innerHTML=`총 ${shown.length}건<div class="actions"><button data-i="-1" ${page?'':'disabled'}>이전</button>${page+1} / ${Math.ceil(shown.length/10)||1}<button data-i="1" ${(page+1)*10>=shown.length?'disabled':''}>다음</button></div>`
+ $('#list').innerHTML=shown.slice(page*pageSize,page*pageSize+pageSize).map((o,i)=>`<tr data-id="${page*pageSize+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+(o.channel===0?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${esc(o.person)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span></td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
+ $('footer').innerHTML=`총 ${shown.length}건 · 페이지당 50건<div class="actions"><button data-i="-1" ${page?'':'disabled'}>이전</button>${page+1} / ${Math.ceil(shown.length/pageSize)||1}<button data-i="1" ${(page+1)*pageSize>=shown.length?'disabled':''}>다음</button></div>`
 }
 bind('footer',i=>{page+=i;render()})
 $('#list').onclick=e=>{let row=e.target.closest('tr[data-id]');if(row)edit(shown[row.dataset.id])}
@@ -532,7 +540,19 @@ function bars(rows){
 }
 $('#quick').onclick=()=>$('#shipping').click()
 $('#fold').onclick=()=>document.body.classList.toggle('folded')
-$('#density').onclick=()=>document.body.classList.toggle('tight')
+const fitDesktop=matchMedia('(min-width:1000px)')
+function wideList(on){
+ document.body.classList.toggle('wideList',on&&fitDesktop.matches)
+ $('#wideList').textContent=document.body.classList.contains('wideList')?'기본 화면 · Esc':'50건 한눈에'
+ $('#wideList').setAttribute('aria-pressed',String(document.body.classList.contains('wideList')))
+}
+$('#wideList').onclick=()=>wideList(!document.body.classList.contains('wideList'))
+fitDesktop.addEventListener('change',()=>wideList(false))
+$('#density').onclick=()=>{
+ const expanded=document.body.classList.toggle('expanded')
+ $('#density').setAttribute('aria-pressed',String(expanded))
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open)wideList(false)})
 
 
 document.addEventListener('keydown',e=>{
