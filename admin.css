@@ -16,3 +16,19 @@ dialog{width:min(480px,94vw);color:inherit;border:none;border-radius:18px;paddin
 #summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}#summary strong{font-size:21px}.chart{display:flex;gap:12px;align-items:end;overflow:auto}.chart div{min-width:88px;flex:1;text-align:center;font-size:12px}.chart i{display:block;margin:6px auto;background:#47867a;border-radius:6px 6px 0 0;width:60%}.chart div:last-child i{background:#b85a37}
 #people td,#requests td{padding:14px 16px}td small{display:block}.badge{color:#18745e;background:#e4f3eb;padding:4px 8px;border-radius:6px}.warn{color:#a34522;background:#fff0e4}td button{padding:6px 10px;font-size:13px}.tools h2{margin-bottom:5px}
 @media(max-width:720px){.tiers{grid-template-columns:1fr}.tier{margin:0;padding:20px}.pricing .intro{padding:8px 0 26px}.tier strong{font-size:25px}}
+
+.memberControls{display:flex;flex-wrap:wrap;gap:6px;min-width:170px}
+.memberControls button{font-size:13px;padding:7px 10px}
+.memberControls [data-action=grant]{color:#fff;background:#234846}
+.memberControls [data-action=block],.soon{color:#ad4421;background:#fff0df}
+.memberControls [data-action=unblock]{color:#136346;background:#e4f3eb}
+.soon{display:inline-block;border-radius:6px;padding:3px 7px}
+dialog select{width:100%;display:block;padding:11px;font:inherit;background:#fff;border:1px solid #ccd8d5;border-radius:8px;margin-top:6px}
+.termPreview{background:#edf5f2;color:#234846;padding:14px;border-radius:10px;margin:14px 0}
+@media(max-width:720px){
+ #people,#people tr,#people td{display:block;white-space:normal;overflow-wrap:anywhere}
+ #people tr{border-top:1px solid #d5dedb;padding:10px}
+ #people td{border:0;padding:5px 8px}
+ table:has(#people) thead{display:none}
+ table:has(#people){min-width:0;display:block}
+}

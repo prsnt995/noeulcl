@@ -1,4 +1,12 @@
 export const prices={3:550000,6:1000000,12:1400000}
+export function expiryInfo(member,now=Date.now()){
+ if(member.admin||member.free)return {label:'무기한',soon:false}
+ const ms=Date.parse(member.until_at)-now
+ if(!Number.isFinite(ms))return {label:'기간 미설정',soon:false}
+ if(ms<=0)return {label:'만료',soon:false}
+ const days=Math.ceil(ms/86400000)
+ return {label:ms<86400000?Math.ceil(ms/3600000)+'시간 남음':days+'일 남음',soon:days<=7}
+}
 export const won=n=>'₩'+Number(n).toLocaleString('ko-KR')
 export const html=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export const stamp=t=>t?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(new Date(t)):'—'

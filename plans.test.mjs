@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {prices,remaining,description,html} from './plans.js'
+import {expiryInfo,prices,remaining,description,html} from './plans.js'
 
 test('only offered prepaid terms are listed',()=>{
  assert.deepEqual(prices,{3:550000,6:1000000,12:1400000})
@@ -19,4 +19,14 @@ test('remaining trial days round up until exact expiration',()=>{
 })
 test('depositor input renders as plain text',()=>{
  assert.equal(html('<x "a">&'),'&lt;x &quot;a&quot;&gt;&amp;')
+})
+
+test('expiry shows seven-day warnings, hours, expired and unlimited terms',()=>{
+ const now=Date.parse('2026-12-19T00:00:00Z')
+ const at=h=>expiryInfo({until_at:new Date(now+h*3600000).toISOString()},now)
+ assert.equal(at(169).soon,false)
+ assert.deepEqual(at(168),{soon:true,label:'7일 남음'})
+ assert.equal(at(2).label,'2시간 남음')
+ assert.equal(at(0).label,'만료')
+ for(const key of ['free','admin'])assert.equal(expiryInfo({[key]:true},now).label,'무기한')
 })
