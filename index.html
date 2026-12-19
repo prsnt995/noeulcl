@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>노을 | 통합 주문 관리</title><link rel="stylesheet" href="/style.css">
-<body>
-<aside><div class="logo"><i></i>noeul</div>
-<nav id="nav"></nav><div class="links"><button id="profile">내 계정</button><button id="shops">채널 관리</button><button id="shipping">송장 관리</button></div>
-<div class="bottom"><button id="storage">저장 공간</button><small>NOEUL &nbsp; / &nbsp; CL PROGRAM</small></div></aside>
-<main><header><span id="date"></span><div class="switch" id="modes"></div><button id="googleEntry">Google 로그인</button><button id="account"></button></header>
-<section><div class="row"><h1 id="title">통합 주문 관리</h1><div class="actions"><button id="export">CSV 저장</button><button class="primary" id="add">＋ 주문 등록</button></div></div>
+<body class="desk">
+<aside><div class="logo"><i></i>NOEUL <em>OMS</em></div>
+<nav id="nav"></nav><div class="links"><small>작업 도구</small><button id="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0"/></svg>내 계정</button><button id="shops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11v9h16v-9M4 4h16l2 5q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1zM10 20v-5h4v5"/></svg>채널 관리</button><button id="shipping"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>송장 관리</button></div>
+<div class="bottom"><button id="storage">저장 공간</button><small><b></b> <span id="workspace"></span></small></div></aside>
+<main><header><button id="fold" aria-label="메뉴 접기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3z M9 4v16"/></svg></button><div id="crumb">워크스페이스 <span>›</span> <strong>주문 관리</strong></div><div class="switch" id="modes"></div><button id="googleEntry">Google 로그인</button><button id="account"></button></header>
+<section><div class="row"><div><h1 id="title">통합 주문 관리</h1><div id="date"></div></div><div class="actions"><button id="quick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>송장 관리</button><button id="export">CSV 저장</button><button class="primary" id="add">＋ 주문 등록</button></div></div>
 <div id="cards"></div>
 <article><div id="tabs"></div>
-<div class="tools"><label id="search"><input id="query" type="search" placeholder="주문번호, 상품명, 이름 검색"></label><select aria-label="주문 상태" id="status"></select><select aria-label="주문 기간" id="period"><option value="0">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option></select><button id="reset" title="필터 초기화">초기화</button></div>
-<div class="scroll"><table><thead><tr><th>주문일 / 주문번호</th><th>채널</th><th>상품 정보</th><th>주문자 / 판매처</th><th>결제 금액</th><th>주문 상태</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="tools"><label id="search"><input id="query" type="search" placeholder="주문번호, 상품명, 이름 검색"><kbd>Ctrl K</kbd></label><select aria-label="주문 상태" id="status"></select><select aria-label="주문 기간" id="period"><option value="0">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option></select><button id="reset" aria-label="필터 초기화" title="필터 초기화"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button><button id="density" title="행 간격 조정" aria-label="행 간격 조정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button></div>
+<div class="scroll"><table><thead><tr><th>주문번호 · 주문일</th><th>채널</th><th>상품 정보</th><th>주문자 · 판매처</th><th>결제 금액</th><th>주문 상태</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
 <footer></footer></article></section></main>
 <dialog></dialog><output hidden></output><script type="module" src="/app.js"></script></body></html>

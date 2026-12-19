@@ -61,7 +61,12 @@ const buttons=(arr,current)=>arr.map((s,i)=>`<button data-i="${i}" class="${curr
 function bind(id,fun){$(id).onclick=e=>{const b=e.target.closest('[data-i]');if(b)fun(+b.dataset.i)}}
 bind('#nav',go);bind('#cards',go);bind('#modes',i=>{mode=i;reset()});bind('#tabs',i=>{tab=i;page=0;render()})
 function render(){
- $('#googleEntry').textContent=cloud?'내 프로필':'Google 로그인'
+ const identity=prefs.name||user?.email||'내 계정'
+ $('#googleEntry').textContent=cloud?identity.slice(0,2).toUpperCase():'Google 로그인'
+ $('#googleEntry').classList.toggle('avatar',cloud)
+ $('#googleEntry').setAttribute('aria-label',cloud?'내 프로필':'Google 로그인')
+ $('#workspace').textContent={demo:'체험 모드',local:'내 기기',cloud:'클라우드 계정'}[area]
+ $('#crumb strong').textContent=group?names[group]:'주문 관리'
  $('#account').textContent={demo:'체험 모드',local:'내 기기',cloud:prefs.name||user?.email||'내 계정'}[area]+' ⌄'
  $('#title').textContent=group?names[group]:'통합 주문 관리'
  $('#modes').innerHTML=buttons(modes,mode)
@@ -70,8 +75,8 @@ function render(){
  $('#add').disabled=!available.length
  $('#add').title=available.length?'':'채널 관리에서 먼저 사이트를 추가하세요'
  const sets=groups.map(g=>base.filter(o=>g.includes(o.status)))
- $('#nav').innerHTML='<small>주문</small>'+buttons(names.map((s,i)=>icon(i)+s),group).replace('<button data-i="4"','<hr><small>클레임</small><button data-i="4"')
- $('#cards').innerHTML=names.slice(0,4).map((s,i)=>`<button data-i="${i}" class="${group===i?'active':''}">${s}<strong>${sets[i].length}<span>건</span></strong><i style="${tone([0,1,2,5][i])}">${icon(i)}</i></button>`).join('')
+ $('#nav').innerHTML='<small>주문 관리</small>'+buttons(names.map((s,i)=>icon(i)+s+'<em>'+sets[i].length+'</em>'),group).replace('<button data-i="4"','<hr><small>클레임</small><button data-i="4"')
+ $('#cards').innerHTML=names.slice(0,4).map((s,i)=>`<button data-i="${i}" class="${group===i?'active':''}">${s}<strong>${sets[i].length}<span>건</span></strong><i style="${tone([0,1,2,5][i])}">${icon(i)}</i>${bars(sets[i])}</button>`).join('')
  const all=sets[group]
  const totals=visible.filter(o=>groups[group].includes(o.status))
  $('#tabs').innerHTML=available.length?[-1,...available].map(i=>`<button data-i="${i}" class="${tab===i?'active':''}">${i===-1?'전체':brand(i)+channels[i]}<em>${i===-1?totals.length:totals.filter(o=>o.channel===i).length}</em></button>`).join(''):'<button id="chooseSite">＋ 채널 추가</button>'
@@ -80,7 +85,7 @@ function render(){
  shown=all.filter(o=>(tab<0||o.channel===tab)&&(st<0||o.status===st)&&(!d||o.date>=day(d-1)&&o.date<=day())&&[o.num,o.product,o.person,o.tracking,o.option,o.alias,o.claim?.tracking,o.claim?.reason,o.claim?.replacement].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))
  page=Math.min(page,Math.max(0,Math.ceil(shown.length/10)-1))
  $('#export').disabled=!shown.length
- $('#list').innerHTML=shown.slice(page*10,page*10+10).map((o,i)=>`<tr data-id="${page*10+i}"><td>${esc(o.date.replaceAll('-','.'))}<small>${esc(o.num)}</small></td><td>${brand(o.channel)} &nbsp;${channels[o.channel]}</td><td><div class="product">${picture(o.product)}<div><strong>${esc(o.product)}</strong><small>${esc(o.option)} · ${esc(o.qty)}개</small></div></div></td><td>${esc(o.person)}<small>${modes[o.mode]}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span></td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
+ $('#list').innerHTML=shown.slice(page*10,page*10+10).map((o,i)=>`<tr data-id="${page*10+i}"><td><b>${esc(o.num)}</b><small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${channels[o.channel]}</td><td><div class="product">${picture(o.product)}<div><strong>${esc(o.product)}</strong><small>${esc(o.option)} · ${esc(o.qty)}개</small></div></div></td><td>${esc(o.person)}<small>${modes[o.mode]}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span></td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
  $('footer').innerHTML=`총 ${shown.length}건<div class="actions"><button data-i="-1" ${page?'':'disabled'}>이전</button>${page+1} / ${Math.ceil(shown.length/10)||1}<button data-i="1" ${(page+1)*10>=shown.length?'disabled':''}>다음</button></div>`
 }
 bind('footer',i=>{page+=i;render()})
@@ -492,3 +497,17 @@ function previewLabel(o,d){
   finally{dialog.oncancel=null;close.disabled=$('#revise').disabled=print.disabled=false}
  }
 }
+
+function bars(rows){
+ const counts=Array.from({length:7},(_,i)=>{const date=day(6-i);return rows.filter(o=>o.date===date).length})
+ return '<div class="bars" title="최근 7일 · '+counts.join(' / ')+'건">'+counts.map(n=>'<b style="height:'+Math.max(2,Math.round(n*32/Math.max(1,...counts)))+'px"></b>').join('')+'</div>'
+}
+$('#quick').onclick=()=>$('#shipping').click()
+$('#fold').onclick=()=>document.body.classList.toggle('folded')
+$('#density').onclick=()=>document.body.classList.toggle('tight')
+
+
+document.addEventListener('keydown',e=>{
+ if(dialog.open)return
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#query').focus()}
+})
