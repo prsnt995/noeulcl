@@ -2,8 +2,10 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>노을 | 통합 주문 관리</title>
+<meta name="robots" content="index,follow">
+<title>NoeulCL (노을CL) | 쇼핑몰 통합 주문 관리</title>
+<meta name="description" content="NoeulCL에서 네이버 스마트스토어, 쿠팡, 자사몰 주문을 한곳에서 관리하세요. 배송, 반품, 채널별 매출을 확인하고 7일 무료 체험을 시작하세요.">
+<link rel="canonical" href="https://www.noeulcl.com/">
 <style id="entryStyle">
 *{box-sizing:border-box}
 body{margin:0;background:#faf9f6;color:#231f1b;font:14px Arial,'Malgun Gothic',sans-serif;min-height:100svh;display:grid;place-items:center;padding:36px 20px}
@@ -29,7 +31,8 @@ output{display:block;font-size:13px;color:#90452e}output:not(:empty){margin-top:
 <body>
 <main><form id="entryForm" method="post">
 <svg class="sun" viewBox="0 0 60 36" aria-hidden="true"><path d="M9 23a21 21 0 0 1 42 0" fill="#b45e3e"/><path d="M1 25h58M11 29h38M21 33h18" fill="none" stroke="#b45e3e" stroke-width="1.5"/></svg>
-<h1>NOEUL</h1>
+<h1 style="margin-bottom:10px">NOEUL</h1>
+<div style="color:#785345;margin-bottom:24px">NoeulCL · 쇼핑몰 통합 주문 관리</div>
 <label for="email">이메일</label><input id="email" type="email" placeholder="이메일 주소를 입력해 주세요" autocomplete="username" required>
 <label for="pw">비밀번호</label><div class="pass"><input type="password" id="pw" placeholder="비밀번호를 입력해 주세요" autocomplete="current-password" required>
 <button type="button" class="eye" aria-label="비밀번호 보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
@@ -39,7 +42,7 @@ output{display:block;font-size:13px;color:#90452e}output:not(:empty){margin-top:
 <a href="/pricing" style="display:block;text-align:center;margin-top:14px;color:#984629">요금 안내 · 7일 무료 체험</a>
 <output aria-live="polite"></output>
 </form>
-<footer><span>Parshant Tanwar</span><a href="tel:01083615305"><svg width="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 3h5l2 5-3 3q2 4 6 6l3-3 5 2v4q0 2-3 2C10 21 3 14 2 5q0-2 2-2Z"/></svg>010-8361-5305</a></footer>
+<div data-nosnippet><footer><span>Parshant Tanwar</span><a href="tel:01083615305"><svg width="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 3h5l2 5-3 3q2 4 6 6l3-3 5 2v4q0 2-3 2C10 21 3 14 2 5q0-2 2-2Z"/></svg>010-8361-5305</a></footer></div>
 </main>
 <template id="workspaceTemplate"></template>
 <script type="module" src="/entry.js"></script>

@@ -10,7 +10,11 @@ const dashboard=await readFile('index.html','utf8')
 const content=dashboard.match(/<body class="desk">([\s\S]*?)<script type="module" src="\/app.js">/)[1]
 const html=(await readFile('login.html','utf8')).replace('</template>',()=>content+'</template>')
 const policy=`<meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${url}">`
-await writeFile('dist/index.html',html.replace('<meta charset="utf-8">',tag=>tag+policy))
+const home=html.replace('<meta charset="utf-8">',tag=>tag+policy)
+await writeFile('dist/index.html',home)
+await writeFile('dist/private.html',home.replace('content="index,follow"','content="noindex,nofollow"').replace('<link rel="canonical" href="https://www.noeulcl.com/">',''))
+await writeFile('dist/robots.txt','User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://www.noeulcl.com/sitemap.xml\n')
+await writeFile('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.noeulcl.com/</loc></url></urlset>\n')
 for(const file of ['style.css','app.js','entry.js','admin.js','admin.css','pricing.js','plans.js'])await copyFile(file,'dist/'+file)
 const modules=await Promise.all(['scope.mjs','webcsv.mjs','supabase.js','auth.js'].map(file=>readFile(file,'utf8')))
 await writeFile('dist/cloud.js','const [url,key]='+JSON.stringify([url,key])+';\n'+modules.join('\n;\n'))
