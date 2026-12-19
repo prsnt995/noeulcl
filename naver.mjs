@@ -14,7 +14,8 @@ export function naverRow({productOrder:p,order:o,delivery}){
  const status=({PAYMENT_WAITING:10,PAYED:p.placeOrderStatus==='OK'?1:0,DELIVERING:2,DELIVERED:3,PURCHASE_DECIDED:3,CANCELED:5,RETURNED:7,EXCHANGED:9})[p.productOrderStatus]
  const claim=({CANCEL_REQUEST:4,RETURN_REQUEST:6,EXCHANGE_REQUEST:8})[p.claimStatus]
  if(!p.productOrderId||status==null&&claim==null)throw new ApiError('주문 상태 확인 필요')
- return {channel:0,num:String(p.productOrderId),date:kst(Date.parse(o.orderDate)).slice(0,10),product:p.productName,option:p.productOption||'',qty:Number(p.quantity),price:Number(p.totalPaymentAmount),person:o.ordererName||'네이버',tracking:delivery?.trackingNumber||"",carrier:({CJGLS:"1",HANJIN:"2",HYUNDAI:"3",EPOST:"4",KGB:"5"})[delivery?.deliveryCompany]||"0",status:claim??status}
+ const phone=String(p.shippingAddress?.tel1||'').trim()
+ return {channel:0,orderNumber:String(o.orderId||p.productOrderId),...(/^[+0-9() -]{8,24}$/.test(phone)?{phone}:{}),num:String(p.productOrderId),date:kst(Date.parse(o.orderDate)).slice(0,10),product:p.productName,option:p.productOption||'',qty:Number(p.quantity),price:Number(p.totalPaymentAmount),person:o.ordererName||'네이버',tracking:delivery?.trackingNumber||"",carrier:({CJGLS:"1",HANJIN:"2",HYUNDAI:"3",EPOST:"4",KGB:"5"})[delivery?.deliveryCompany]||"0",status:claim??status}
 }
 export async function naver(store){
  let stage='인증'

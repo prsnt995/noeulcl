@@ -15,10 +15,13 @@ const states={ACCEPT:0,INSTRUCT:1,DEPARTURE:2,DELIVERING:2,FINAL_DELIVERY:3}
 export function coupangRow(s){
  if(!s.shipmentBoxId||!s.orderItems?.length||states[s.status]==null)throw Error()
  const items=s.orderItems
- return {channel:1,num:String(s.shipmentBoxId),date:s.orderedAt.slice(0,10),product:items.map(x=>x.vendorItemName||x.productName).join(' / '),option:String(s.orderId),tracking:s.invoiceNumber||'',qty:items.reduce((n,x)=>n+Number(x.shippingCount),0),price:items.reduce((n,x)=>n+Number(x.orderPrice),0),person:s.orderer?.name||'쿠팡',status:states[s.status]}
+ const phone=String(s.receiver?.safeNumber||s.receiver?.receiverNumber||'').trim()
+ const lines=items.map(x=>({product:String(x.productName||x.vendorItemName||''),option:String(x.vendorItemName||''),qty:Number(x.shippingCount)}))
+ if(lines.some(x=>!x.product||!Number.isSafeInteger(x.qty)||x.qty<1))throw Error()
+ return {channel:1,items:lines,orderNumber:String(s.orderId||s.shipmentBoxId),...(/^[+0-9() -]{8,24}$/.test(phone)?{phone}:{}),num:String(s.shipmentBoxId),date:s.orderedAt.slice(0,10),product:items.map(x=>x.vendorItemName||x.productName).join(' / '),option:String(s.orderId),tracking:s.invoiceNumber||'',qty:items.reduce((n,x)=>n+Number(x.shippingCount),0),price:items.reduce((n,x)=>n+Number(x.orderPrice),0),person:s.orderer?.name||'쿠팡',status:states[s.status]}
 }
-async function coupang(){
- const path='/v2/providers/openapi/apis/api/v5/vendors/'+encodeURIComponent(env.COUPANG_VENDOR_ID)+'/ordersheets'
+export async function coupang(credentials=env){
+ const path='/v2/providers/openapi/apis/api/v5/vendors/'+encodeURIComponent(credentials.COUPANG_VENDOR_ID)+'/ordersheets'
  const rows=[],today=kst(Date.now()).slice(0,10)
  for(const status of Object.keys(states)){
  let nextToken
@@ -26,8 +29,8 @@ async function coupang(){
  const q=new URLSearchParams({createdAtFrom:kst(Date.now()-86400000*6).slice(0,10),createdAtTo:today,status,maxPerPage:50})
  if(nextToken)q.set('nextToken',nextToken)
  const date=new Date().toISOString().slice(2,19).replace(/[-:]/g,'')+'Z'
- const sig=createHmac('sha256',env.COUPANG_SECRET_KEY).update(date+'GET'+path+q).digest('hex')
- const Authorization='CEA algorithm=HmacSHA256, access-key='+env.COUPANG_ACCESS_KEY+', signed-date='+date+', signature='+sig
+ const sig=createHmac('sha256',credentials.COUPANG_SECRET_KEY).update(date+'GET'+path+q).digest('hex')
+ const Authorization='CEA algorithm=HmacSHA256, access-key='+credentials.COUPANG_ACCESS_KEY+', signed-date='+date+', signature='+sig
  const r=await json('https://api-gateway.coupang.com'+path+'?'+q,{headers:{Authorization}})
  if(!Array.isArray(r.data))throw Error()
  rows.push(...r.data.map(coupangRow))

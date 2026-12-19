@@ -4,7 +4,7 @@ Korean order dashboard for local use. Run `node server.mjs` with Node.js 24 and 
 
 ## Private setup
 
-Vercel runs `node deploy.mjs` and serves only the four browser files in `dist`. With no settings, the hosted dashboard supports demo and device storage. For cloud login, set the two public Supabase settings below in Vercel and allow the exact production origin with a trailing slash in Supabase Auth. Browser users can see these public settings. Keep seller credentials and the Chrome bridge on the local computer. Refresh the hosted dashboard to see changes synced from that computer after cloud login.
+Vercel runs `node deploy.mjs` and serves only the four browser files in `dist`. With no settings, the hosted dashboard supports demo and device storage. For cloud login, set the two public Supabase settings below in Vercel and allow the exact production origin with a trailing slash in Supabase Auth. Browser users can see these public settings. The Noeul Web Chrome bridge remains local. Naver and Coupang can be linked separately in Production using their dedicated seller API forms. Seller APIs must allow the deployment network. Local credentials are never transferred automatically. Refresh the hosted dashboard to see changes synced from that computer after cloud login.
 
 Configure the following variable names outside the repository using your environment or a private secret manager. No configuration values ship with this project.
 

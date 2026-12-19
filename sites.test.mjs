@@ -39,3 +39,43 @@ test('no unauthenticated website requests',async()=>{
  await handler({method:'POST',headers:{origin:'https://noeulcl.vercel.app','content-type':'application/json'}},res)
  assert.equal(res.code,401)
 })
+
+import {naverRow,coupangRow} from './markets.mjs'
+test('market orders preserve parent numbers, line-level items, sizes and recipient numbers',()=>{
+ const n=naverRow({order:{orderDate:'2026-10-01T12:00:00Z',orderId:'order-a'},productOrder:{productOrderId:'line-a',productName:'Top',productOption:'Red / XL',quantity:2,totalPaymentAmount:500,productOrderStatus:'PAYED',shippingAddress:{tel1:'01000001111'}}})
+ assert.equal(n.orderNumber,'order-a')
+ assert.equal(n.num,'line-a')
+ assert.equal(orderLines(n)[0].option,'Red / XL')
+ assert.equal(maskedPhone(n.phone),'•••-••••-1111')
+ const c=coupangRow({orderId:'order-b',shipmentBoxId:'box-b',orderedAt:'2026-10-01',receiver:{safeNumber:'05000001111'},status:'ACCEPT',orderItems:[{productName:'Shirt',vendorItemName:'Red M',shippingCount:2,orderPrice:1000},{productName:'Shirt',vendorItemName:'Blue L',shippingCount:1,orderPrice:500}]})
+ assert.equal(c.orderNumber,'order-b')
+ assert.deepEqual(orderLines(c).map(x=>x.qty),[2,1])
+ assert.equal(maskedPhone(c.phone),'•••-••••-1111')
+})
+test('test connection, encrypted settings and retrieval for a simulated seller',async t=>{
+ const {genSaltSync}=await import('./bcrypt.mjs')
+ const secret=genSaltSync(4)
+ const env=process.env
+ Object.assign(env,{SITE_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'sample'})
+ let entry
+ t.mock.method(globalThis,'setTimeout',(fn)=>{queueMicrotask(fn)})
+ t.mock.method(globalThis,'fetch',async url=>{
+  const path=new URL(url).pathname
+  if(path==='/auth/v1/user')return Response.json({id:'abc',email_confirmed_at:'ok'})
+  if(path==='/rest/v1/order_preferences')return Response.json([{settings:{sellers:{0:entry}}}])
+  if(path.endsWith('/oauth2/token'))return Response.json({access_token:'sample'})
+  if(path.endsWith('/last-changed-statuses'))return Response.json({data:{lastChangeStatuses:[{productOrderId:'abc'}]}})
+  if(path.endsWith('/query'))return Response.json({data:[{order:{orderDate:'2026-10-01T12:00:00Z'},productOrder:{productOrderId:'abc',productOrderStatus:'PAYED',productName:'Shirt',productOption:'M',quantity:2,totalPaymentAmount:1000}}]})
+  throw Error()
+ })
+ const req={method:'POST',headers:{origin:'https://noeulcl.vercel.app','content-type':'application/json',authorization:'Bearer '+'s'.repeat(32)}}
+ const res={setHeader(){},status(n){this.code=n;return this},json(body){this.body=body}}
+ await handler({...req,body:{action:'test',channel:0,key:'sample',secret}},res)
+ assert.equal(res.code,200)
+ assert.equal(res.body.count,1)
+ assert.ok(!JSON.stringify(res.body).includes(secret))
+ entry=res.body
+ await handler({...req,body:{action:'sync',channel:0}},res)
+ assert.equal(res.code,200)
+ assert.equal(res.body.rows[0].qty,2)
+})

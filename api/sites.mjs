@@ -1,4 +1,16 @@
 import {config,download,normalize,seal,unseal,requireOK} from '../lib/sites.mjs'
+import {naver,coupang} from '../markets.mjs'
+function settings(body,channel){
+ if(channel>=6)return config(body)
+ const {key,secret,vendor}=body
+ requireOK(typeof key==='string'&&/^[a-zA-Z0-9_-]{3,150}$/.test(key)&&typeof secret==='string')
+ if(channel===0){
+  requireOK(/^\$2[aby]\$(0[4-9]|1[0-2])\$[./A-Za-z0-9]{22}$/.test(secret))
+  return {endpoint:'https://api.commerce.naver.com/',key,secret}
+ }
+ requireOK(channel===1&&typeof vendor==='string'&&/^[A-Za-z0-9_-]{2,50}$/.test(vendor)&&/^[!-~]{5,256}$/.test(secret))
+ return {endpoint:'https://api-gateway.coupang.com/',vendor,key,secret}
+}
 const limits=new Map()
 function allowed(id){
  const now=Date.now()
@@ -23,31 +35,39 @@ export default async function handler(req,res){
   if(!user.id||!user.email_confirmed_at)return fail(401,'login')
  }catch{return fail(503,'auth')}
  if(!allowed(user.id))return fail(429,'limit')
- let site,action
+ let site,action,channel,owner
  try{
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
   action=body.action
   requireOK(['test','sync'].includes(action))
-  if(action==='test')site=config(body)
+  channel=body.channel??6
+  requireOK(Number.isInteger(channel)&&([0,1].includes(channel)||channel>=6&&channel<16))
+  owner=channel<6?user.id+':seller:'+channel:user.id
+  if(action==='test')site=settings(body,channel)
   else{
-   requireOK(Number.isInteger(body.channel)&&body.channel>=6&&body.channel<16)
+   requireOK(body.channel===channel)
    const pref=new URL('/rest/v1/order_preferences',url)
    pref.searchParams.set('select','settings')
    pref.searchParams.set('owner_id','eq.'+user.id)
    const saved=await fetch(pref,{headers:{apikey,Authorization:auth},redirect:'error',signal:AbortSignal.timeout(5000)})
    requireOK(saved.ok)
    const [row]=await saved.json()
-   const entry=row.settings.websites[body.channel-6]
-   site=config(unseal(entry.token,user.id,key))
+   const entry=channel<6?row.settings.sellers[channel]:row.settings.websites[channel-6]
+   site=settings(unseal(entry.token,owner,key),channel)
    requireOK(new URL(site.endpoint).hostname===entry.host)
   }
  }catch{return fail(400,'settings')}
  let data
- try{data=await download(site)}catch{return fail(422,'connection')}
  try{
-  const rows=normalize(data)
-  if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,token:seal(site,user.id,key)})
+  if(channel===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
+  else if(channel===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
+  else data=await download(site)
+ }catch{return fail(422,channel<6?'seller':'connection')}
+ try{
+  const rows=channel<6?data:normalize(data)
+  requireOK(rows.every(x=>x.product&&Number.isSafeInteger(x.qty)&&x.qty>0&&Number.isFinite(x.price)))
+  if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,token:seal(site,owner,key)})
   return res.status(200).json({rows})
  }catch{return fail(422,'format')}
 }
