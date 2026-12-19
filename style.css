@@ -184,3 +184,10 @@ td:first-child b{overflow-wrap:anywhere;white-space:normal;display:block;max-wid
 }
 @media(min-width:1000px) and (max-width:1230px){.bars{display:none}body:not(.expanded) td .phone{display:block;margin:0}body.wideList td .phone{display:inline}}
 @media(max-width:760px){footer{padding-inline:8px;font-size:11px}footer .actions{gap:4px}footer button{padding-inline:6px}}
+@media(min-width:1000px){
+ body.wideList td{line-height:calc(var(--rh) - 3px);vertical-align:middle}
+ body.wideList td .brand{vertical-align:middle;display:inline-block;line-height:12px;text-align:center}
+ body.wideList td:first-child small:last-child,body.wideList td .phone{line-height:1}
+ body.wideList .scroll{max-height:calc(100dvh - 79px)}
+ body.wideList tr[data-id] td:nth-child(5){padding-right:15px}
+}
