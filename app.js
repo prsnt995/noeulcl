@@ -128,6 +128,7 @@ function render(){
  $('#sourceName').textContent=source
  $('#refundNote').hidden=group!==7
  $('#sourceInfo').textContent=area==='demo'?'체험 데이터':selected<0?available.length+'개 채널 · '+visible.length+'건':connectionInfo(selected)
+ $('#connections').textContent='채널 관리 · API 연결'
  $('#connections').onclick=()=>$('#shops').click()
  if(tab!==selected){tab=selected;page=0}
  $('#add').disabled=!available.length
@@ -267,13 +268,23 @@ function savePreferences(){
 }
 $('#profile').onclick=profile
 $('#googleEntry').onclick=()=>cloud?profile():login()
+const apiKeyOptions='<option value="bearer">Bearer Token</option><option value="api-key">API 키 (X-API-Key)</option><option value="basic">키 + 시크릿 (Basic Auth)</option><option value="token">Authorization: Token</option><option value="header">직접 입력 · API 인증 헤더</option>'
 $('#shops').onclick=()=>{
  open('채널 관리',`
- <div class="connectStart"><strong>어디서 주문을 가져올까요?</strong>
+ <div class="connectStart">
+ <div class="apiQuickTitle"><strong>웹사이트 · 앱 API 연결</strong><span>HTTPS · JSON</span></div>
+ <label for="quickEndpoint">주문 API 주소</label>
+ <input id="quickEndpoint" type="url" maxlength="480" placeholder="https://shop.example.com/api/orders" autocomplete="off" autocapitalize="none" spellcheck="false">
+ <small>주문 조회 주소를 입력하세요. 키는 다음 단계에서 입력합니다.</small>
+ <label for="quickMethod">인증 방식</label>
+ <div class="quickMethodRow"><select id="quickMethod">${apiKeyOptions}</select>
+ <button type="button" id="newSite" class="primary">API 설정 계속 →</button></div>
+ <small id="quickHelp" role="status">주문 항목 자동 인식 · 계정별 암호화 저장</small>
+ </div>
+ <div class="quickStores"><strong>판매처 바로 연결</strong>
  <div class="connectChoices">
  ${cloud&&location.protocol==='https:'?[0,1].map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
- <button id="newSite" class="primary">＋ 웹사이트 · 앱 API 연결</button>
- </div><small>다른 쇼핑몰은 웹사이트 · 앱 API 연결을 선택하세요. 주문 항목을 자동으로 찾고, 내 계정에 연결 정보를 암호화해 저장합니다.</small></div>
+ </div></div>
  <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
  <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form></details>`)
@@ -751,7 +762,23 @@ function sitePanel(){
  <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'계정에 저장됨'):'연결 해제 · 기존 주문 보관'}</small></div>
  ${s.token?'<button data-pull="'+j+'">동기화</button><button data-stop="'+j+'">해제</button>':'<button data-renew="'+j+'">다시 연결</button>'}</div>`).join('')
  dialog.append(box)
- $('#newSite').onclick=()=>siteForm()
+ const endpoint=$('#quickEndpoint')
+ $('#newSite').onclick=()=>{
+  let url=endpoint.value.trim()
+  if(/^[a-z0-9.-]+\.[a-z]{2,}\//i.test(url))url='https://'+url
+  if(url){
+   try{
+    const u=new URL(url)
+    if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||u.pathname==='/'||!validQuery(u))throw Error()
+   }catch{
+    $('#quickHelp').textContent='HTTPS 주문 조회 경로를 확인하세요. 주소에 API 키를 넣지 마세요.'
+    endpoint.focus()
+    return
+   }
+  }
+  siteForm(undefined,{url,method:$('#quickMethod').value})
+ }
+ endpoint.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#newSite').click()}}
  const manual=document.createElement('button')
  manual.textContent='＋ 수동 판매처 추가'
  manual.onclick=manualSite
@@ -846,7 +873,7 @@ function fieldGuide(form,schema){
  }
  root.scrollIntoView({block:'nearest'})
 }
-function siteForm(existing){
+function siteForm(existing,initial){
  const previous=connectedSites()[existing]
  open(previous?'웹사이트 다시 연결':'웹사이트 · 앱 연결',`
  <p class="connectIntro"><b>① 주문 주소 → ② 인증 → ③ 테스트 · 저장</b><br>공개 HTTPS GET · JSON 주문 API를 연결합니다. 읽기 전용 키를 사용하세요.</p>
@@ -854,7 +881,7 @@ function siteForm(existing){
  <label class="wide">주문 API 주소<input name="endpoint" type="url" maxlength="480" placeholder="https://shop.example.com/api/orders" required autocapitalize="none" spellcheck="false">
  <small id="urlHint">홈페이지 대신 주문 목록을 보내는 HTTPS 주소가 필요해요.</small></label>
  <label class="wide">표시 이름<input name="siteName" maxlength="32" placeholder="주소에서 자동 입력 · 변경 가능" value="${esc(previous?.name)}" ${previous?'readonly':''}></label>
- <label class="wide">발급받은 키 종류<select name="method"><option value="bearer">Bearer Token</option><option value="api-key">API 키 (X-API-Key)</option><option value="basic">키 + 시크릿 (Basic Auth)</option><option value="token">Authorization: Token</option><option value="header">직접 입력 · API 인증 헤더</option></select></label>
+ <label class="wide">발급받은 키 종류<select name="method">${apiKeyOptions}</select></label>
  <label class="wide" id="headerLine" hidden>인증 헤더 이름<input name="header" maxlength="69" placeholder="예: X-Store-Token" autocomplete="off"><small>Key, Token, Auth, Authorization, Secret으로 끝나는 인증 헤더만 허용합니다.</small></label>
  <label class="wide"><span id="keyLabel">토큰</span><input name="key" type="password" maxlength="512" autocomplete="new-password" placeholder="토큰 붙여넣기" required></label>
  <label class="wide" id="secretLine" hidden><span id="secretTitle">API Secret</span><input name="secret" type="password" maxlength="512" autocomplete="new-password"></label>
@@ -921,6 +948,10 @@ function siteForm(existing){
   }
   return
  }
+ if(initial){
+  el.endpoint.value=initial.url
+  el.method.value=initial.method
+ }
  let customName=!!previous
  el.siteName.oninput=()=>{customName=!!el.siteName.value.trim()}
  function guide(){
@@ -955,6 +986,7 @@ function siteForm(existing){
   guide()
  }
  guide()
+ if(initial?.url)(el.header.required?el.header:el.key).focus()
  f.onsubmit=async e=>{
   e.preventDefault()
   if(!cloud||test.disabled||result)return

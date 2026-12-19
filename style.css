@@ -273,3 +273,15 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 #usePaths{width:100%;margin-top:10px;color:#2454ad}
 #fieldGuide p{font-size:12px}
 @media(max-width:460px){#orderPaths,#itemPaths{grid-template-columns:1fr}}
+
+.apiQuickTitle,.quickMethodRow{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.apiQuickTitle span{font-size:11px;font-weight:700;color:#2958ac;letter-spacing:.4px}
+.connectStart label{display:block;margin:13px 0 5px;font-size:13px;font-weight:600}
+.connectStart input,.quickMethodRow select{width:100%;height:41px;font-size:13px}
+.quickMethodRow select{flex:1;min-width:0}
+.quickMethodRow button{height:41px}
+.connectStart small{display:block;margin-top:6px;overflow-wrap:anywhere}
+.quickStores{margin:14px 0}
+.quickStores .connectChoices{margin:8px 0}
+.quickStores:has(.connectChoices:empty){display:none}
+@media(max-width:500px){.quickMethodRow{display:grid;grid-template-columns:minmax(0,1fr)}.apiQuickTitle span{display:none}.connectStart{padding:12px}}
