@@ -22,7 +22,7 @@ export function pricing(plan){
  ${plan?`<article class="tools"><b>${html(user.email)}　·　${description(plan)}</b><p>${plan.blocked?'관리자에게 문의해주세요.':readonly?'결제가 필요하지 않습니다.':'이용 만료 '+stamp(plan.until)+' KST · 만료 후에도 주문과 설정은 보관되며 재결제 후 다시 사용할 수 있습니다.'}</p>
  ${pending?'<h3>입금 확인 대기 · '+pending.term+'개월 '+won(pending.amount)+'</h3><p>입금자명 '+html(pending.payer)+' · 신청일 '+stamp(pending.requested)+'</p>':''}
  ${!plan.allowed&&!plan.blocked?'<button id="check">입금 승인 확인</button>':''}</article>`:''}
- <div class="tiers">${Object.entries(prices).map(([term,amount])=>`<article class="tier"><h2>${term}개월 이용권</h2><strong>${won(amount)}</strong><p>${term==='3'?'3개월 기본 이용권':'3개월권 대비 '+won(term/3*prices[3]-amount)+' 절약'}</p>
+ <div class="tiers">${Object.entries(prices).map(([term,amount])=>`<article class="tier"><h2>${term}개월 이용권</h2><strong>${won(amount)}</strong><p>${term}개월 선불 이용권</p>
  ${readonly||pending?'':signed?'<button data-term="'+term+'" class="buy">'+(plan.allowed?'구매 · 연장':'다시 구매하기')+'</button>':'<a href="/">로그인 후 구매</a>'}</article>`).join('')}</div>
  <article class="tools"><h2>계좌이체 · 자동 결제 없음</h2><p>반드시 본인 이름으로 송금하고, 입금자명을 동일하게 입력하세요. 관리자가 입금을 확인하면 이용 기간이 적용됩니다. 이용 기간이 남아 있으면 만료일부터 연장됩니다.</p>
  ${plan?.bank&&!plan.blocked?'<b>'+html(plan.bank)+'</b>':''}<p>문의 · <a href="tel:01083615305">010-8361-5305</a></p></article></main><dialog></dialog>`

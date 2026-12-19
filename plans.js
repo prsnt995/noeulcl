@@ -1,4 +1,4 @@
-export const prices={3:800000,6:1500000,12:2800000}
+export const prices={3:550000,6:1500000,12:2800000}
 export const won=n=>'₩'+Number(n).toLocaleString('ko-KR')
 export const html=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export const stamp=t=>t?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'}).format(new Date(t)):'—'
