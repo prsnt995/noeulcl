@@ -1,8 +1,8 @@
 export function channelScope(channels,orders,area,prefs,mode,selected){
  const available=channels.map((_,i)=>i).filter(i=>{
- if(area==='demo')return true
+ if(area==='demo'&&i<6)return true
  if(prefs.sites?.[i]!==undefined)return prefs.sites[i]===true
- return orders.some(o=>o.channel===i&&(area==='local'||o.imported===true))
+ return area==='demo'||orders.some(o=>o.channel===i&&(area==='local'||o.imported===true))
  })
  const tab=available.includes(selected)?selected:-1
  const visible=orders.filter(o=>available.includes(o.channel)&&(!mode||o.mode===mode))
@@ -58,4 +58,40 @@ export function orderLines(o){
 export function maskedPhone(value){
  const digits=String(value||'').replace(/\D/g,'')
  return digits.length>=8?'•••-••••-'+digits.slice(-4):'미제공'
+}
+
+export function variantKey(channel,line){
+ return JSON.stringify([channel,line.product,line.option,line.size].map(v=>String(v??'').trim()))
+}
+export function availableStock(stock,orders){
+ const balances=new Map(stock.map(item=>[item.sku,item.units]))
+ for(const order of orders)for(const part of order.fulfillment?.parts||[]){
+  if(balances.has(part.sku))balances.set(part.sku,balances.get(part.sku)-part.qty)
+ }
+ return balances
+}
+export function planDispatch(selected,orders,inventory){
+ const balances=availableStock(inventory,orders)
+ const mappings=new Map(inventory.flatMap(s=>s.keys.map(k=>[k,s.sku])))
+ const used=new Set(orders.filter(o=>o.fulfillment).map(o=>o.carrier+':'+o.tracking))
+ return selected.map(({order,carrier,tracking})=>{
+  const parts=[],needed=new Map()
+  if(order.mode!==1||![0,1].includes(order.status)||order.fulfillment)throw Error('출고 대상이 아닙니다.')
+  if(!+carrier||!tracking.trim())throw Error('택배사와 송장번호를 입력하세요.')
+  const ref=carrier+':'+tracking.trim()
+  if(used.has(ref))throw Error('이미 사용한 송장번호입니다.')
+  used.add(ref)
+  for(const line of orderLines(order)){
+   const sku=mappings.get(variantKey(order.channel,line))
+   if(!sku)throw Error('상품 매칭 필요 · '+order.num)
+   if(!Number.isSafeInteger(line.qty)||line.qty<1)throw Error('수량 확인 필요')
+   needed.set(sku,(needed.get(sku)||0)+line.qty)
+  }
+  for(const [sku,qty] of needed){
+   if(balances.get(sku)<qty)throw Error('재고 부족 · '+sku)
+   balances.set(sku,balances.get(sku)-qty)
+   parts.push({sku,qty})
+  }
+  return {...order,status:2,carrier,tracking:tracking.trim(),fulfillment:{parts,sent:false}}
+ })
 }

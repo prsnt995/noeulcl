@@ -191,3 +191,23 @@ td:first-child b{overflow-wrap:anywhere;white-space:normal;display:block;max-wid
  body.wideList .scroll{max-height:calc(100dvh - 79px)}
  body.wideList tr[data-id] td:nth-child(5){padding-right:15px}
 }
+
+dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
+.ops .opsBar,.opsLine,.opsSummary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.ops .opsBar{border-bottom:1px solid #e4e8ef;padding-bottom:14px}
+.opsSummary>div{flex:1;background:#f0f5fc;padding:15px;border-radius:9px;color:#375273;font-weight:600}
+.opsSummary b{display:block;font-size:23px;color:#173b75;margin-top:6px}
+.opsLine,.ops form[data-pick]{border-top:1px solid #e3e8ee;padding:14px 0}
+.opsLine>div:first-of-type{flex:1;min-width:165px;overflow-wrap:anywhere}
+.opsLine small,.opsLine strong,.ops form small{display:block;margin:5px 0}
+.ops small{color:#526580}
+.opsLine input[type=checkbox]{width:18px;height:18px;accent-color:#265cc3}
+.opsLine select,.opsLine input:not([type]){width:140px}
+.ops #workMessage{color:#a23c23;position:sticky;bottom:0;background:white}
+.opsEmpty{text-align:center;padding:22px}
+.ops input,.ops select{min-width:0}
+.ops .opsBar select{width:auto}
+.ops form{margin-top:14px}
+#tabs{overflow-x:auto;flex-wrap:nowrap}
+#tabs button{flex-shrink:0}
+@media(max-width:620px){.opsSummary>div{font-size:11px;padding:9px}.opsLine>div:first-of-type{min-width:75%}.opsLine input:not([type]){flex:1}}

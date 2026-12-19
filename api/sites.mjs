@@ -42,7 +42,7 @@ export default async function handler(req,res){
   action=body.action
   requireOK(['test','sync'].includes(action))
   channel=body.channel??6
-  requireOK(Number.isInteger(channel)&&([0,1].includes(channel)||channel>=6&&channel<16))
+  requireOK(Number.isSafeInteger(channel)&&([0,1].includes(channel)||channel>=6))
   owner=channel<6?user.id+':seller:'+channel:user.id
   if(action==='test')site=settings(body,channel)
   else{
@@ -53,6 +53,7 @@ export default async function handler(req,res){
    const saved=await fetch(pref,{headers:{apikey,Authorization:auth},redirect:'error',signal:AbortSignal.timeout(5000)})
    requireOK(saved.ok)
    const [row]=await saved.json()
+   if(channel>=6)requireOK(Array.isArray(row.settings.websites)&&channel-6<row.settings.websites.length)
    const entry=channel<6?row.settings.sellers[channel]:row.settings.websites[channel-6]
    site=settings(unseal(entry.token,owner,key),channel)
    requireOK(new URL(site.endpoint).hostname===entry.host)
