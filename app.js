@@ -1,4 +1,4 @@
-import {nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -395,6 +395,13 @@ async function refreshMarkets(path,credentials){
 authenticate().then(load).then(()=>{
  if(cloud){
  if(location.protocol==='https:'){
+  isClAdmin().then(allowed=>{
+   if(!allowed)return
+   const admin=document.createElement('button')
+   admin.textContent='관리자'
+   admin.onclick=()=>location.assign('/admin')
+   $('#profile').after(admin)
+  }).catch(()=>{})
   const pollSites=async()=>{
    if(document.hidden||siteBusy.size||syncBusy||Date.now()<nextPull)return
    const queued=syncQueue.values().next().value

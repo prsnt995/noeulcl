@@ -111,3 +111,16 @@ export async function signInWorkspace(credentials){
  })
  if(error)throw error
 }
+
+export async function isClAdmin(){
+ if(!user||!cloud)return false
+ const {data,error}=await client.rpc('cl_admin_status')
+ if(error)throw error
+ return data===true
+}
+export async function clMembers(offset=0){
+ if(!user||!cloud)throw Error('로그인 필요')
+ const {data,error}=await client.rpc('cl_admin_members',{start_at:offset})
+ if(error||!Array.isArray(data))throw Error('조회 권한 확인 필요')
+ return data
+}
