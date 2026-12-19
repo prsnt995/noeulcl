@@ -1,3 +1,12 @@
+export function connectionHealth(saved,state={},now=Date.now()){
+ if(!saved)return ['off','미연결']
+ if(state.phase==='busy')return ['wait','확인 중']
+ if(state.phase==='queued')return ['wait','확인 대기']
+ if(state.phase==='failed')return ['off','동기화 실패']
+ if(state.phase==='ok'&&now>=state.at&&now-state.at<360000)return ['ok','연결 정상']
+ return ['wait',state.at?'재확인 필요':'저장됨 · 확인 전']
+}
+
 export function withConnection(prefs,target,entry,previous){
  if(!entry?.token||!entry.connectionId||!Number.isSafeInteger(target)||![0,1].includes(target)&&target<6)throw Error('Invalid connection')
  const sites={...prefs.sites,[target]:true}

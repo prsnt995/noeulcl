@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {publicAddress,config,normalize,seal,unseal,headersFor,fieldPaths,suggestMapping as autoMap} from './lib/sites.mjs'
-import {orderLines,maskedPhone} from './scope.mjs'
+import {orderLines,maskedPhone,connectionHealth} from './scope.mjs'
 import handler from './api/sites.mjs'
 import {withConnection} from './scope.mjs'
 test('account connections survive reload, keep unrelated settings and reject accidental replacement',()=>{
@@ -195,4 +195,14 @@ test('detects nested order keys and maps without exposing sample values',async()
  assert.throws(()=>suggestMapping({results:[],data:[]}))
  assert.throws(()=>suggestMapping([{order_id:12,orderNumber:13}]))
  assert.throws(()=>normalize({orders:[],has_more:true},{}))
+})
+
+test('connection health requires a recent successful sync in this session',()=>{
+ const status=(phase,age=0,saved=true)=>connectionHealth(saved,{phase,at:1},age+1)[0]
+ assert.equal(status('ok',0,false),'off')
+ assert.equal(status('failed'),'off')
+ for(const phase of ['busy','queued',undefined])assert.equal(status(phase),'wait')
+ assert.equal(status('ok',359999),'ok')
+ assert.equal(status('ok',360000),'wait')
+ assert.equal(status('ok',-1),'wait')
 })

@@ -1,5 +1,5 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
-import {salesSeries,withConnection,validQuery} from './cloud.js'
+import {salesSeries,withConnection,validQuery,connectionHealth} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -131,6 +131,7 @@ function render(){
  $('#connections').textContent='채널 관리 · API 연결'
  $('#connections').onclick=()=>$('#shops').click()
  if(tab!==selected){tab=selected;page=0}
+ paintHealth()
  $('#add').disabled=!available.length
  $('#add').title=available.length?'':'채널 관리에서 먼저 사이트를 추가하세요'
  const inGroup=(o,i)=>groups[i].includes(o.status)||(i===7&&!!o.naverAttempt)
@@ -292,6 +293,7 @@ $('#shops').onclick=()=>{
  for(const b of dialog.querySelectorAll("[data-fast]"))b.onclick=()=>{const i=Number(b.dataset.fast);sellerForm(i,!!connection(i)?.token)}
  if(location.protocol==='https:')sellerPanel()
  sitePanel()
+ paintHealth()
  if(cloud&&bridgeAvailable()){
  const refresh=document.createElement('button')
  refresh.textContent='판매 주문 동기화'
@@ -477,6 +479,7 @@ authenticate().then(load).then(()=>{
   }
   pollSites()
   setInterval(pollSites,2000)
+  setInterval(paintHealth,30000)
   return
  }
  const direct=document.createElement('button')
@@ -722,12 +725,57 @@ let nextPull=0
 function activeChannels(){
  return [0,1,...connectedSites().map((_,i)=>i+6)].filter(i=>connection(i)?.token)
 }
+const checks=new Map()
+function healthKey(i){
+ const id=connection(i)?.connectionId
+ return id&&user?.id?'sync-health:'+user.id+':'+id:null
+}
+function syncState(i){
+ const item=connection(i)
+ if(!item?.token)return {}
+ if(checks.has(item.token))return checks.get(item.token)
+ const key=healthKey(i)
+ try{if(key)return {at:Number(localStorage.getItem(key))||0}}catch{}
+ return {}
+}
+function healthBadge(i){
+ const [color,text]=connectionHealth(!!connection(i)?.token,syncState(i))
+ return '<span class="apiHealth '+color+'">'+text+'</span>'
+}
+function healthDetail(i){
+ const s=syncState(i)
+ const at=s.at?new Date(s.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):''
+ return healthBadge(i)+' '+esc(!connection(i)?.token?connectionInfo(i):s.message||'계정에 암호화 저장됨')+(at?'<br>이 기기 마지막 성공 · '+at+' KST':'')
+}
+function paintHealth(){
+ if(area!=='cloud'||location.protocol!=='https:')return
+ const active=activeChannels()
+ const channelsToShow=tab<0?[0,1,...connectedSites().flatMap((s,j)=>s.manual?[]:[j+6])]:[tab]
+ const holder=$('#apiOverview')
+ if(holder){
+  holder.hidden=tab>=0&&(![0,1].includes(tab)&&tab<6||connection(tab)?.manual)
+  const ids=tab<0?[...new Set([...active,...channelsToShow])].slice(0,4):channelsToShow
+  holder.innerHTML=ids.map(i=>'<button type="button">'+esc(channels[i])+' '+healthBadge(i)+'</button>').join('')+(channelsToShow.length>4?'<small>+'+(channelsToShow.length-4)+'</small>':'')
+  holder.onclick=()=>$('#shops').click()
+ }
+ for(const el of document.querySelectorAll('[id^=webState]')){
+  const i=Number(el.id.slice(8))
+  if(Number.isInteger(i))el.innerHTML=healthDetail(i)
+ }
+}
+function setHealth(i,phase,message){
+ const item=connection(i)
+ if(!item?.token)return
+ const at=phase==='ok'?Date.now():syncState(i).at
+ checks.set(item.token,{phase,at,message})
+ try{if(phase==='ok'&&healthKey(i))localStorage.setItem(healthKey(i),String(at))}catch{}
+ paintHealth()
+}
 function queueSync(index){
  if(!connection(index)?.token||siteBusy.has(index))return
  syncQueue.add(index)
  marketState[index]='동기화 대기 중'
- const label=document.getElementById('webState'+index)
- if(label)label.textContent=marketState[index]
+ setHealth(index,'queued',marketState[index])
 }
 async function syncSite(channel){
  const item=connection(channel)
@@ -737,10 +785,9 @@ async function syncSite(channel){
  lastAttempt.set(channel,Date.now())
  nextPull=Date.now()+6000
  siteBusy.add(channel)
- const update=value=>{
+ const update=(value,phase='busy')=>{
   marketState[channel]=value
-  const el=document.getElementById('webState'+channel)
-  if(el)el.textContent=value
+  setHealth(channel,phase,value)
  }
  update('주문 확인 중…')
  try{
@@ -748,9 +795,9 @@ async function syncSite(channel){
   if(connection(channel)?.token!==item.token)return
   const count=await refreshMarkets('/custom',{channel,status:'저장 중',rows:rows.map(row=>({...row,channel}))})
   if(count===undefined)throw Error('잠시 후 다시 시도하세요.')
-  update(new Date().toLocaleTimeString('ko-KR')+' · '+rows.length+'건 확인 · '+count+'건 반영')
+  update(rows.length+'건 확인 · '+count+'건 반영','ok')
   return count
- }catch(e){update(e.message);throw e}
+ }catch(e){if(connection(channel)?.token===item.token)update(e.message,'failed');throw e}
  finally{siteBusy.delete(channel)}
 }
 function sitePanel(){
@@ -760,7 +807,7 @@ function sitePanel(){
  <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 대시보드를 열어 두면 5분 간격으로 순차 조회합니다. 연결 수에 따라 더 걸릴 수 있습니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
  connectedSites().map((s,j)=>s.manual?manualRow(s,j):`<div class="webItem"><div><strong>${esc(s.name)}</strong><small>${esc(s.host)}</small>
  <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'계정에 저장됨'):'연결 해제 · 기존 주문 보관'}</small></div>
- ${s.token?'<button data-pull="'+j+'">동기화</button><button data-stop="'+j+'">해제</button>':'<button data-renew="'+j+'">다시 연결</button>'}</div>`).join('')
+ ${s.token?'<button data-pull="'+j+'">지금 확인</button><button data-stop="'+j+'">해제</button>':'<button data-renew="'+j+'">다시 연결</button>'}</div>`).join('')
  dialog.append(box)
  const endpoint=$('#quickEndpoint')
  $('#newSite').onclick=()=>{
@@ -1053,7 +1100,7 @@ function sellerPanel(){
  panel.className='sitePanel'
  panel.innerHTML='<strong>판매자 API</strong><p>네이버와 쿠팡의 최근 7일 주문을 조회합니다. PC 연동과 별도이며 판매처에서 허용한 서버 IP가 필요할 수 있습니다.</p>'+
  [0,1].map(i=>`<div class="webItem"><div>${brand(i)} <strong>${channels[i]}</strong><small role="status" id="webState${i}">${esc(connection(i)?.token?marketState[i]&&marketState[i]!=='설정 필요'?marketState[i]:connectionInfo(i):connectionInfo(i))}</small></div>
- ${connection(i)?.token?`<button data-run="${i}">동기화</button><button data-off="${i}">해제</button>`:`<button data-link="${i}">${channels[i]} 연결</button>`}</div>`).join('')
+ ${connection(i)?.token?`<button data-run="${i}">지금 확인</button><button data-off="${i}">해제</button>`:`<button data-link="${i}">${channels[i]} 연결</button>`}</div>`).join('')
  const add=document.createElement('div')
  add.className='storeActions'
  for(const i of [0,1]){

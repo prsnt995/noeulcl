@@ -285,3 +285,10 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 .quickStores .connectChoices{margin:8px 0}
 .quickStores:has(.connectChoices:empty){display:none}
 @media(max-width:500px){.quickMethodRow{display:grid;grid-template-columns:minmax(0,1fr)}.apiQuickTitle span{display:none}.connectStart{padding:12px}}
+
+#apiOverview:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0}
+#apiOverview button{height:auto;max-width:100%;overflow-wrap:anywhere;padding:5px 9px;font-size:12px}
+.apiHealth{display:inline-block;border-radius:12px;padding:2px 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.apiHealth.ok{color:#075d45;background:#d5f8e9}
+.apiHealth.off{color:#9b2727;background:#ffe7e7}
+.apiHealth.wait{color:#764600;background:#fff1cc}
