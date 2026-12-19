@@ -117,14 +117,19 @@ test('test connection, encrypted settings and retrieval for a simulated seller',
   if(path==='/rest/v1/rpc/cl_can_use')return Response.json(canUse)
   if(path==='/auth/v1/user')return Response.json({id:'abc',email_confirmed_at:'ok'})
   if(path==='/rest/v1/order_preferences')return Response.json([{settings:{sellers:{0:entry},websites:Array(500).fill({...entry,provider:0,connectionId:"shop-500"})}}])
-  if(path.endsWith('/oauth2/token'))return Response.json({access_token:'sample'})
+  if(path.endsWith('/oauth2/token'))return blocked?Response.json({code:'GW.IP_NOT_ALLOWED'},{status:403}):Response.json({access_token:'sample'})
   if(path.endsWith('/last-changed-statuses'))return Response.json({data:{lastChangeStatuses:[{productOrderId:'abc'}]}})
   if(path.endsWith('/query'))return Response.json({data:[{order:{orderDate:'2026-10-01T12:00:00Z'},productOrder:{productOrderId:'abc',productOrderStatus:'PAYED',productName:'Shirt',productOption:'M',quantity:2,totalPaymentAmount:1000}}]})
   throw Error()
  })
  const req={method:'POST',headers:{origin:'https://noeulcl.vercel.app','content-type':'application/json',authorization:'Bearer '+'s'.repeat(32)}}
  const res={setHeader(){},status(n){this.code=n;return this},json(body){this.body=body}}
- await handler({...req,body:{action:'test',channel:0,key:'sample',secret}},res)
+ let blocked=true
+ const attempt={action:'test',channel:0,key:'sample',secret}
+ await handler({...req,body:attempt},res)
+ assert.deepEqual(res.body,{error:'naverIp'})
+ blocked=false
+ await handler({...req,body:attempt},res)
  assert.equal(res.code,200)
  assert.equal(res.body.count,1)
  assert.ok(!JSON.stringify(res.body).includes(secret))

@@ -102,7 +102,15 @@ export default async function handler(req,res){
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
   else data=await download(site)
- }catch(err){return fail(422,provider<6?'seller':['siteAuth','remoteLimit','notFound','redirect','notJson'].includes(err.message)?err.message:'connection')}
+ }catch(err){
+  if(provider===0&&err.safeStatus){
+   if(err.safeStatus.includes('GW.IP_NOT_ALLOWED')){
+    return fail(422,'naverIp')
+   }
+   if(err.safeStatus.includes('HTTP 429'))return fail(429,'remoteLimit')
+   return fail(422,err.safeStatus.startsWith('인증')?'naverAuth':'naverOrders')
+  }
+  return fail(422,provider<6?'seller':['siteAuth','remoteLimit','notFound','redirect','notJson'].includes(err.message)?err.message:'connection')}
  try{
   let suggested
   if(provider>=6&&((!site.mapping&&action==='test'&&req.body.autoMap===true)||(action==='sync'&&site.detectOnSync))){
