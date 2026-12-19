@@ -99,3 +99,17 @@ thead,td:nth-child(4),td:last-child{display:none}table,tbody{display:block}tr[da
 #cards strong{display:block}
 @media(max-width:980px){.folded aside{display:grid}#account{max-width:130px}}
 @media(max-width:760px){#account{display:none}#googleEntry:not(.avatar){font-size:11px;padding:0 7px}.switch button{padding:0 7px;font-size:11px}.row{flex-wrap:wrap}.channel small{display:block}.channel{grid-template-columns:85px 1fr 60px}#directStatus{height:auto;white-space:normal}.product small{overflow-wrap:anywhere}}
+
+.sitePanel{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+.sitePanel p{margin:7px 0}.webItem{display:flex;gap:7px;align-items:center;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.webItem>div{flex:1 1 155px;min-width:0;overflow-wrap:anywhere}
+.webItem button{padding:0 9px;font-size:12px}
+.webBrand{background:#226e72}#secretLine[hidden]{display:none}#siteForm pre{white-space:pre-wrap;background:#f3f6fb;padding:12px;border-radius:6px;overflow-wrap:anywhere}#testResult{color:#254780;overflow-wrap:anywhere}#testResult:empty{display:none}#siteForm details{min-width:0}#siteForm summary{cursor:pointer;color:#2658c1}
+.packing{min-width:175px;gap:9px;align-items:center;white-space:normal;overflow-wrap:anywhere}
+.packing+.packing{border-top:1px dashed #dce2ed;margin-top:7px;padding-top:7px}
+.packing>div{min-width:0;flex:1}.packing strong{max-width:340px;white-space:normal;line-height:1.45}.packing small{color:#405574;font-size:12px;line-height:1.4}
+.packing>b{white-space:nowrap;color:#1847a7;background:#eaf0ff;border-radius:5px;font-size:13px;padding:4px 7px}
+.packDetail{padding:12px;border:1px solid #dbe3f0;border-radius:8px;overflow-wrap:anywhere}
+.packDetail>.packing{margin-top:9px}.phone{color:#384d70}
+td:first-child b{overflow-wrap:anywhere;white-space:normal;display:block;max-width:175px}
+@media(max-width:760px){tr[data-id] td:nth-child(4){display:flex;align-items:center;flex-wrap:wrap;grid-area:4/1/5/3;gap:8px;font-size:12px}td:nth-child(4) small{margin:0}.packing{min-width:0}.packing svg,.packing>span{display:none}td:nth-child(3){grid-column:1/-1}td:nth-child(5){grid-area:3/2}td:first-child b{max-width:42vw}td:first-child{flex-wrap:wrap}td:nth-child(2){white-space:normal;overflow-wrap:anywhere;max-width:115px}}

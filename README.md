@@ -19,3 +19,9 @@ Configure the following variable names outside the repository using your environ
 Keep the server on loopback. Use a trusted device. Local mode stores orders in the browser without encryption. Keep exports private. Do not commit customer data, credentials, configuration files or generated output. Before loading customer data, verify account isolation with two test accounts.
 
 Run `node --test markets.test.mjs security.test.mjs`. Bundled dependencies are Supabase JS 2.57.4 and bcryptjs 3.0.2. See the corresponding LICENSE files.
+
+## Custom website orders
+
+On the production dashboard, sign in and open 채널 관리 → 웹사이트 추가. Use a read-only key for a public HTTPS JSON endpoint on port 443. Choose Bearer, X-API-Key with optional X-API-Secret, or Basic with an API key and secret. Do not use a login password. Redirects, query strings and paginated feeds are unsupported. Only connect sites you own. Test checks data before import. Connecting stores an authenticated encrypted credential in your Supabase preferences, bound to the signed-in user. Configure SITE_ENCRYPTION_KEY as a persistent 32-byte random hex secret in Vercel Production only. Rotating it requires reconnecting sites.
+
+Return a JSON array or an orders property containing up to 100 recent orders. Each order needs a stable string order_number, date (YYYY-MM-DD), customer_name, total_amount (whole KRW), status, and product or an items array with product, size, color, quantity per item. See the in-app example. Opening the dashboard and each five-minute interval while visible with no modal open refreshes the feed. No background worker runs with the browser closed. Disconnect stops polling and retains existing orders. No store writes are made.

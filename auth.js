@@ -73,3 +73,14 @@ export async function readMarkets(path="/sync",credentials){
  if(!res.ok)throw Error(({409:'서버에 판매자 계정 설정 필요',403:'판매자 권한 없음'})[res.status]||'서버 연결 실패')
  return res.json()
 }
+
+export async function websiteApi(body){
+ if(!user||!cloud||location.origin!=='https://noeulcl.vercel.app')throw Error('로그인 후 운영 사이트에서 이용하세요.')
+ const {data}=await client.auth.getSession()
+ if(!data.session)throw Error('다시 로그인하세요.')
+ const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',
+ headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)})
+ const result=await response.json().catch(()=>({}))
+ if(!response.ok)throw Error(({login:'다시 로그인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',connection:'연결 실패 · 공개 HTTPS 주소, 인증 방식, JSON 응답을 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
+ return result
+}

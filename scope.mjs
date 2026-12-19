@@ -44,3 +44,18 @@ export function mergedStatus(old,incoming){
  }
  return old.channel!==0&&old.status>=4&&old.status<=9&&incoming<4?old.status:incoming
 }
+
+export function orderLines(o){
+ if(Array.isArray(o.items)&&o.items.length)return o.items
+ const products=String(o.product||'').split(' / ')
+ const opts=String(o.option||'').split(' / ')
+ if(o.channel===5&&o.imported&&products.length===opts.length&&opts.every(x=>/\d+개$/.test(x))){
+  const lines=products.map((product,i)=>({product,option:opts[i].replace(/\s*\d+개$/,'').trim(),qty:Number(opts[i].match(/(\d+)개$/)[1])}))
+  if(lines.reduce((n,x)=>n+x.qty,0)===o.qty)return lines
+ }
+ return [{product:o.product,option:o.option,size:o.size,qty:o.qty}]
+}
+export function maskedPhone(value){
+ const digits=String(value||'').replace(/\D/g,'')
+ return digits.length>=8?'•••-••••-'+digits.slice(-4):'미제공'
+}
