@@ -32,8 +32,8 @@ const demo=()=>Array.from({length:54},(_,i)=>({
  option:['오트밀 / FREE','중청 / M','블랙','로즈 / S','아이보리 / L','차콜 / M'][i%6],
  person:['김지우','모먼트','이수빈','박하은','오브제','윤서연'][i%6],price:[39000,42800,29000,56000,32000,38900][i%6],qty:1,status:[0,1,2,6,3,8,0,4,3,2,1,0,3,3,2,3,3,0,2,3,3,1,3,3][i%24],history:[]}))
 let area=cloud?'cloud':localStorage.area==='local'?'local':'demo',orders=[],mode=0,tab=-1,group=0,page=0,shown=[]
-const names=['전체 주문','신규 주문','배송 관리','처리 대기','취소 관리','반품 관리','교환 관리']
-const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12],[4,5,14],[6,7,12,13],[8,9]]
+const names=['전체 주문','신규 주문','배송 관리','처리 대기','취소 관리','반품 관리','교환 관리','환불 관리']
+const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12],[4,5,14],[6,7,12,13],[8,9],[4,5,6,7,12,13]]
 const pageSize=50
 const dialog=$('dialog')
 function toast(s){$('output').textContent=s;$('output').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('output').hidden=true,3300)}
@@ -126,23 +126,25 @@ function render(){
  const source=selected<0?'전체 채널':channels[selected]
  drawSales(base,source)
  $('#sourceName').textContent=source
+ $('#refundNote').hidden=group!==7
  $('#sourceInfo').textContent=area==='demo'?'체험 데이터':selected<0?available.length+'개 채널 · '+visible.length+'건':connectionInfo(selected)
  $('#connections').onclick=()=>$('#shops').click()
  if(tab!==selected){tab=selected;page=0}
  $('#add').disabled=!available.length
  $('#add').title=available.length?'':'채널 관리에서 먼저 사이트를 추가하세요'
- const sets=groups.map(g=>base.filter(o=>g.includes(o.status)))
+ const inGroup=(o,i)=>groups[i].includes(o.status)||(i===7&&!!o.naverAttempt)
+ const sets=groups.map((g,i)=>base.filter(o=>inGroup(o,i)))
  $('#nav').innerHTML='<small>주문 관리</small>'+buttons(names.map((s,i)=>icon(i)+s+'<em>'+sets[i].length+'</em>'),group).replace('<button data-i="4"','<hr><small>클레임</small><button data-i="4"')
  $('#cards').innerHTML=names.slice(0,4).map((s,i)=>`<button data-i="${i}" class="${group===i?'active':''}">${s}<strong>${sets[i].length}<span>건</span></strong><i style="${tone([0,1,2,5][i])}">${icon(i)}</i>${bars(sets[i])}</button>`).join('')
  const all=sets[group]
- const totals=visible.filter(o=>groups[group].includes(o.status))
+ const totals=visible.filter(o=>inGroup(o,group))
  $('#tabs').innerHTML=available.length?[-1,...available].map(i=>`<button data-i="${i}" class="${tab===i?'active':''}">${i===-1?'전체':brand(i)+esc(channels[i])}<em>${i===-1?totals.length:totals.filter(o=>o.channel===i).length}</em></button>`).join(''):'<button id="chooseSite">＋ 채널 추가</button>'
  if(!available.length)$('#chooseSite').onclick=()=>$('#shops').click()
  const q=$('#query').value.trim().toLowerCase(),st=+$('#status').value,d=+$('#period').value
  shown=all.filter(o=>(tab<0||o.channel===tab)&&(st<0||o.status===st)&&(!d||o.date>=day(d-1)&&o.date<=day())&&[o.num,o.orderNumber,o.product,o.person,phoneFor(o),o.tracking,o.option,o.size,o.alias,o.claim?.tracking,o.claim?.reason,o.claim?.replacement].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))
  page=Math.min(page,Math.max(0,Math.ceil(shown.length/pageSize)-1))
  $('#export').disabled=!shown.length
- $('#list').innerHTML=shown.slice(page*pageSize,page*pageSize+pageSize).map((o,i)=>`<tr data-id="${page*pageSize+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+((o.channel===0||connection(o.channel)?.provider===0)?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${esc(o.person)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span></td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
+ $('#list').innerHTML=shown.slice(page*pageSize,page*pageSize+pageSize).map((o,i)=>`<tr data-id="${page*pageSize+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+((o.channel===0||connection(o.channel)?.provider===0)?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${esc(o.person)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span>${claimOrigin(o)}</td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
  $('footer').innerHTML=`총 ${shown.length}건 · 페이지당 50건<div class="actions"><button data-i="-1" ${page?'':'disabled'}>이전</button>${page+1} / ${Math.ceil(shown.length/pageSize)||1}<button data-i="1" ${(page+1)*pageSize>=shown.length?'disabled':''}>다음</button></div>`
 }
 bind('footer',i=>{page+=i;render()})
@@ -159,7 +161,7 @@ const fields={mode:'주문 구분',channel:'채널',date:'주문일',num:'주문
 function edit(old,delivery=false){
  const o=old??{id:crypto.randomUUID(),mode:mode||1,channel:tab<0?scope().available[0]:tab,date:day(),num:'NO-'+Date.now().toString().slice(-9),qty:1,status:0,history:[]}
  const selects={carrier:carriers,mode:modes,channel:channels,status:states}
- open(old?'주문 상세':'주문 등록',`<p>${area==='demo'?'체험 데이터입니다. 실제 주문은 저장 공간을 변경한 후 입력하세요. ':''}판매처에 주문이나 취소·반품·교환 요청이 전송되지 않습니다.</p>${old?'<div class="packDetail"><b>'+esc(channels[o.channel])+' · 주문번호 '+esc(o.orderNumber||o.num)+' · 총 '+esc(o.qty)+'개</b>'+packing(o)+'</div>'+claimPanel(old):""}<form>${Object.entries(fields).map(([k,label])=>{
+ open(old?'주문 상세':'주문 등록',`<p>${area==='demo'?'체험 데이터입니다. 실제 주문은 저장 공간을 변경한 후 입력하세요. ':''}일반 저장은 기록 전용입니다. 네이버 실제 취소 요청은 별도 확인이 필요합니다.</p>${old?'<div class="packDetail"><b>'+esc(channels[o.channel])+' · 주문번호 '+esc(o.orderNumber||o.num)+' · 총 '+esc(o.qty)+'개</b>'+packing(o)+'</div>'+claimPanel(old):""}<form>${Object.entries(fields).map(([k,label])=>{
  const prop={phone:'type="tel" autocomplete="off" placeholder="미제공"',alias:'autocomplete=off',date:'type=date required',price:'type=number required min=0 max=999999999999',qty:'type=number min=1 max=99999 required',num:'required',product:'required',person:'required',url:'type=url pattern="https://.+" placeholder="https://"'}[k]||''
  return `<label class="${['memo','url','status'].includes(k)?'wide':''}">${label}${selects[k]?`<select name="${k}">${options(selects[k],o[k]).replace(k==='mode'?'<option value="0"':'<!unused','<option hidden disabled value="0"')}</select>`:`<input name="${k}" maxlength="300" ${prop} value="${esc(k==='phone'?phoneFor(o):o[k]??(k==='alias'?prefs['id'+o.channel]:'')??'')}">`}</label>`
  }).join('')}<div class="wide" id="error" style="color:#ba3723"></div><button class="primary wide">저장하기</button></form>
@@ -171,6 +173,7 @@ function edit(old,delivery=false){
   for(const name of ['carrier','channel','mode'])f.elements[name].disabled=true
  }
  if(old){
+  if($('#naverCheck'))$('#naverCheck').onclick=()=>naverCheck(old)
   if($('#makeLabel'))$('#makeLabel').onclick=()=>labelForm(old)
   for(const b of dialog.querySelectorAll('[data-claim]'))b.onclick=()=>claimForm(old,+b.dataset.claim)
   if([4,5,6,7,8,9,12,13,14].includes(old.status)){
@@ -472,13 +475,76 @@ authenticate().then(load).then(()=>{
 function claimLabel(action){
  return action===-1?'요청 철회':states[action]
 }
+function claimOrigin(o){
+ if(o.naverAttempt&&[0,1,4].includes(o.status))return '<small>네이버 확인 필요</small>'
+ if(![4,5,6,7,12,13].includes(o.status))return ''
+ try{if(o.imported&&JSON.parse(o.snapshot).status===o.status)return '<small>연동 수신</small>'}catch{}
+ return '<small>수동 기록</small>'
+}
+function storeClaims(o){
+ const site=connection(o.channel)
+ const provider=o.channel<6?o.channel:site?.provider
+ const url=provider===0?'https://sell.smartstore.naver.com/':provider===1?'https://wing.coupang.com/':null
+ const check=area==='cloud'&&provider===0&&o.imported&&o.mode===1&&site?.token&&site.connectionId
+ let source
+ try{source=JSON.parse(o.snapshot).status}catch{}
+ return `<div class="storeClaims"><b>${esc(channels[o.channel])} · 주문 금액 ${fmt(o.price)}원</b>
+ <p>최근 수신 상태 · ${Number.isInteger(source)&&states[source]?states[source]:'확인 필요'}${o.naverAttempt?' · 네이버 취소 전송 이력 있음':''}</p>
+ <p>환불 여부와 실제 환불액은 판매처에서 확인하세요. CJ 회수는 별도입니다.</p>
+ <div class="claimActions">${check?'<button type="button" id="naverCheck">네이버 실시간 조회 · 취소</button>':''}
+ ${url?'<a href="'+url+'" target="_blank" rel="noopener noreferrer">판매자 센터 ↗</a>':''}</div></div>`
+}
+async function naverCheck(o){
+ const base={id:o.id,version:o.version,channel:o.channel,connectionId:connection(o.channel).connectionId}
+ open('네이버 상품주문 확인',`<div class="claims"><strong>${esc(channels[o.channel])} · ${esc(o.num)}</strong><p>${esc(o.product)} · ${esc(o.option)} · ${esc(o.qty)}개 · ${fmt(o.price)}원</p></div>
+ <p id="liveClaim" role="status">네이버 조회 중…</p><div id="realCancel"></div>`)
+ const info=$('#liveClaim'),box=$('#realCancel')
+ try{
+  const live=await websiteApi({...base,action:'inspectNaver'})
+  if(!info.isConnected)return
+  info.textContent='네이버 현재 상태 · '+states[live.status]+' · 환불 여부는 판매자 센터에서 확인하세요.'
+  if(!live.eligible){
+   info.textContent+=' 취소 요청 중이거나 발송된 주문, 이전 전송 건은 판매자 센터에서 처리하세요.'
+   return
+  }
+  box.innerHTML=`<form><label class="wide">취소 사유<select name="reason" required><option value="">선택</option>
+  <option value="SOLD_OUT">상품 품절</option><option value="DELAYED_DELIVERY">배송 지연</option><option value="INCORRECT_INFO">상품 정보 상이</option>
+  <option value="INTENT_CHANGED">구매 의사 취소</option><option value="COLOR_AND_SIZE">색상 및 사이즈 변경</option><option value="WRONG_ORDER">잘못 주문</option><option value="PRODUCT_UNSATISFIED">서비스 불만족</option></select></label>
+  <label class="wide">상세 사유<input name="detail" maxlength="300" required></label>
+  <div class="wide notice">위 상품주문 전체 수량을 실제로 취소 요청합니다. 네이버에서 결제 취소 또는 환불이 진행될 수 있습니다. 다른 상품주문은 포함되지 않습니다.</div>
+  <label class="wide">미발송 확인 후 상품주문번호를 입력하세요<input name="confirm" autocomplete="off" required></label>
+  <button class="wide primary" type="submit">네이버에 실제 취소 요청 전송</button></form>`
+  const f=box.querySelector('form')
+  f.onsubmit=async e=>{
+   e.preventDefault()
+   const fields=Object.fromEntries(new FormData(f))
+   if(fields.confirm!==o.num||!fields.detail.trim()){info.textContent='상품주문번호와 사유를 확인하세요.';return}
+   if(syncBusy||!orders.includes(o)){info.textContent='주문을 다시 조회하세요.';return}
+   box.replaceChildren()
+   info.textContent='전송 중…'
+   const close=dialog.querySelector('button')
+   close.disabled=true
+   dialog.oncancel=e=>e.preventDefault()
+   syncBusy=true
+   try{
+    const r=await websiteApi({...base,...fields,action:'cancelNaver',amount:o.price,qty:o.qty})
+    orders=orders.map(item=>item===o?r.payload:item)
+    render()
+    queueSync(o.channel)
+    info.textContent=r.accepted?'네이버 취소 요청 접수 · 환불 완료 여부는 판매자 센터에서 확인하세요.':'접수 미확인 · 재전송하지 말고 판매자 센터에서 확인하세요.'
+   }catch{info.textContent='처리 결과 미확인 · 재전송하지 말고 판매자 센터에서 확인 후 새로고침하세요.'}
+   finally{syncBusy=false;close.disabled=false;dialog.oncancel=null}
+  }
+ }catch{info.textContent='네이버 조회 실패 · 주문 동기화 후 판매자 센터에서 확인하세요.'}
+}
 function claimPanel(o){
- const actions=claimActions(o)
+ const actions=claimActions(o).filter(a=>!(o.naverAttempt&&a===-1))
  const c=o.claim
  return `<div class="claims">
  ${printable(o)?'<button id="makeLabel" type="button">배송 라벨 인쇄</button>':""}<div class="row"><strong>클레임 관리</strong><span>${states[o.status]}</span></div>
  ${c?'<p>'+[c.stamp,claimLabel(c.action),c.reason,c.replacement,c.tracking].filter(Boolean).map(esc).join(' · ')+'</p>':''}
- ${actions.length?'<div class="claimActions">'+actions.map(a=>'<button type="button" data-claim="'+a+'">'+claimLabel(a)+'</button>').join('')+'</div>':'<p>현재 상태에서 처리할 추가 요청이 없습니다.</p>'}
+ ${storeClaims(o)}
+ ${actions.length?'<div class="claimActions">'+actions.map(a=>'<button type="button" data-claim="'+a+'">'+claimLabel(a)+' 기록</button>').join('')+'</div>':'<p>현재 상태에서 처리할 추가 요청이 없습니다.</p>'}
  </div>`
 }
 function claimForm(o,action){
@@ -490,6 +556,7 @@ function claimForm(o,action){
  ${o.claim?'<p>이전 기록 · '+[o.claim.reason,o.claim.replacement,o.claim.tracking].filter(Boolean).map(esc).join(' · ')+'</p>':''}</div>
  <form><label class="wide">처리 사유<input name="reason" required maxlength="300" autocomplete="off" placeholder="처리 사유나 확인 내용을 입력하세요"></label>
  ${extra}${parcel}
+ ${action===13?'<label class="wide">판매처에서 실제 환불 완료 확인 후 환불 거래번호 또는 확인 내역 입력<input name="refundProof" maxlength="120" pattern=".*\\S.*" required></label>':''}
  <div class="wide notice">이 대시보드에만 기록됩니다. 판매처 접수, 택배 수거, 결제 취소 및 환불은 별도로 진행하세요.</div>
  <div class="wide" role="alert" id="error"></div>
  <button type="button" id="backOrder">돌아가기</button><button class="primary" type="submit">${label} 기록</button></form>`)
@@ -505,6 +572,7 @@ function claimForm(o,action){
   let n
   try{n=recordClaim(o,action,Object.fromEntries(new FormData(form)),stamp)}
   catch(err){$('#error').textContent=err.message;return}
+  if(action===13)n.claim.reason+=' · 환불 확인 '+form.elements.refundProof.value.trim()
   n.history=[[stamp,label,n.claim.reason,n.claim.replacement,n.claim.tracking&&'송장 '+n.claim.tracking].filter(Boolean).join(' · '),...(o.history||[])]
   submit.disabled=true
   $('#backOrder').disabled=true
@@ -517,7 +585,7 @@ function claimForm(o,action){
    else localStorage.setItem('orders-'+area,JSON.stringify(next))
    orders=next
    dialog.close()
-   go(action===-1?0:action<=5?4:[8,9].includes(action)?6:5)
+   go(action===-1?0:action>=12?7:action<=5?4:[8,9].includes(action)?6:5)
    toast(label+' 기록이 저장되었습니다.')
   }catch{
    $('#error').textContent='저장하지 못했습니다. 연결과 최신 주문 상태를 확인한 후 새로고침하세요.'

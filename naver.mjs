@@ -17,10 +17,9 @@ export function naverRow({productOrder:p,order:o,delivery}){
  const phone=String(p.shippingAddress?.tel1||'').trim()
  return {channel:0,orderNumber:String(o.orderId||p.productOrderId),...(/^[+0-9() -]{8,24}$/.test(phone)?{phone}:{}),num:String(p.productOrderId),date:kst(Date.parse(o.orderDate)).slice(0,10),product:p.productName,option:p.productOption||'',qty:Number(p.quantity),price:Number(p.totalPaymentAmount),person:o.ordererName||'네이버',tracking:delivery?.trackingNumber||"",carrier:({CJGLS:"1",HANJIN:"2",HYUNDAI:"3",EPOST:"4",KGB:"5"})[delivery?.deliveryCompany]||"0",status:claim??status}
 }
-export async function naver(store){
- let stage='인증'
- try{
- const root='https://api.commerce.naver.com/external/v1/'
+const root='https://api.commerce.naver.com/external/v1/'
+const path=root+'pay-order/seller/product-orders/'
+async function authorize(store){
  if(!store.token||Date.now()>=store.expires){
  const timestamp=Date.now(),client_id=store.client_id
  const sign=await hash(client_id+'_'+timestamp,store.secret)
@@ -30,9 +29,29 @@ export async function naver(store){
  store.token=token.access_token
  store.expires=timestamp+Math.max(0,(Number(token.expires_in)||3600)-120)*1000
  }
+ return {Authorization:'Bearer '+store.token,'Content-Type':'application/json'}
+}
+
+export async function inspectNaver(store,order){
+ if(!/^\d{8,30}$/.test(order.num))throw Error('invalid id')
+ const headers=await authorize(store)
+ const {data}=await json(path+'query',{headers,method:'POST',body:JSON.stringify({productOrderIds:[order.num]})})
+ if(!Array.isArray(data)||data.length!==1)throw Error('missing order')
+ const row=naverRow(data[0]),p=data[0].productOrder
+ if(row.num!==order.num||row.orderNumber!==order.orderNumber||row.qty!==order.qty||row.price!==order.price||row.product!==order.product)throw Error('order changed')
+ const eligible=p.productOrderStatus==='PAYED'&&!p.claimStatus&&!row.tracking&&!order.tracking&&!order.fulfillment&&!order.naverAttempt&&[0,1,4].includes(order.status)&&Number.isSafeInteger(row.qty)&&row.qty>0&&Number.isSafeInteger(row.price)&&row.price>=0
+ return {status:row.status,eligible,async cancel(reason,detail){
+  if(!eligible||!['SOLD_OUT','DELAYED_DELIVERY','INCORRECT_INFO','INTENT_CHANGED','COLOR_AND_SIZE','WRONG_ORDER','PRODUCT_UNSATISFIED'].includes(reason)||typeof detail!=='string'||!detail.trim()||detail.length>300)throw Error('invalid cancellation')
+  const reply=await json(path+order.num+'/claim/cancel/request',{method:'POST',headers,body:JSON.stringify({cancelReason:reason,cancelDetailedReason:detail.trim(),cancelQuantity:row.qty})})
+  return reply.data?.successProductOrderIds?.includes(order.num)===true&&!reply.data?.failProductOrderInfos?.length
+ }}
+}
+
+export async function naver(store){
+ let stage='인증'
+ try{
+ const headers=await authorize(store)
  stage='변경 주문'
- const headers={Authorization:'Bearer '+store.token,'Content-Type':'application/json'}
- const path=root+'pay-order/seller/product-orders/'
  const ids=new Set(),now=Date.now()
  const days=store.until&&!store.initialized?7:1
  for(let d=0;d<days;d++){

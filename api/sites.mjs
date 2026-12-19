@@ -1,6 +1,7 @@
 import {isNoeulProduction} from '../scope.mjs'
 import {config,download,normalize,suggestMapping,seal,unseal,requireOK} from '../lib/sites.mjs'
 import {naver,coupang} from '../markets.mjs'
+import {inspectNaver} from '../naver.mjs'
 function settings(body,channel){
  if(channel>=6)return config(body)
  const {key,secret,vendor}=body
@@ -43,7 +44,7 @@ export default async function handler(req,res){
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
   action=body.action
-  requireOK(['test','sync'].includes(action))
+  requireOK(['test','sync','inspectNaver','cancelNaver'].includes(action))
   channel=body.channel??6
   requireOK(Number.isSafeInteger(channel)&&([0,1].includes(channel)||channel>=6))
   provider=channel
@@ -65,10 +66,37 @@ export default async function handler(req,res){
     owner=user.id+':seller:'+provider
    }
    if(body.connectionId!=null)requireOK(body.connectionId===entry.connectionId)
+   if(action!=='sync')requireOK(provider===0&&entry.connectionId&&entry.connectionId===body.connectionId)
    site=settings(unseal(entry.token,owner,key),provider)
    requireOK(new URL(site.endpoint).hostname===entry.host)
   }
  }catch{return fail(400,'settings')}
+ if(action==='inspectNaver'||action==='cancelNaver'){
+  const {id,version,confirm,reason,detail}=req.body
+  if(typeof id!=='string'||!/^[-a-f0-9]{36}$/i.test(id)||!Number.isSafeInteger(version))return fail(400,'settings')
+  const target=new URL('/rest/v1/orders',url)
+  for(const [name,value] of Object.entries({id,owner_id:user.id,version}))target.searchParams.set(name,'eq.'+value)
+  const opts={headers:{apikey,Authorization:auth,'Content-Type':'application/json',Prefer:'return=representation'},redirect:'error'}
+  let order,live
+  try{
+   const r=await fetch(target,{...opts,signal:AbortSignal.timeout(5000)})
+   requireOK(r.ok)
+   order=(await r.json())[0]?.payload
+   requireOK(order?.id===id&&order.mode===1&&order.channel===channel&&order.imported===true&&order.version===version)
+   live=await inspectNaver({client_id:site.key,secret:site.secret},order)
+  }catch{return fail(409,'verifyOrder')}
+  if(action==='inspectNaver')return res.status(200).json({status:live.status,eligible:live.eligible})
+  if(!live.eligible||confirm!==order.num||req.body.amount!==order.price||req.body.qty!==order.qty||typeof detail!=='string'||!detail.trim()||detail.length>300||!['SOLD_OUT','DELAYED_DELIVERY','INCORRECT_INFO','INTENT_CHANGED','COLOR_AND_SIZE','WRONG_ORDER','PRODUCT_UNSATISFIED'].includes(reason))return fail(409,'verifyOrder')
+  // Reserve the order version before the external call. Never retry an ambiguous response.
+  const at=new Date().toISOString()
+  const payload={...order,status:4,version:version+1,naverAttempt:{at,reason,detail},history:[at+' · 네이버 취소 요청 확인 필요 · '+detail,...(order.history||[])]}
+  try{
+   const saved=await fetch(target,{...opts,method:'PATCH',body:JSON.stringify({payload,version:payload.version}),signal:AbortSignal.timeout(5000)})
+   if(!saved.ok||(await saved.json()).length!==1)return fail(409,'verifyOrder')
+   const accepted=await live.cancel(reason,detail)
+   return res.status(200).json({accepted,payload})
+  }catch{return fail(502,'uncertain')}
+ }
  let data
  try{
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})

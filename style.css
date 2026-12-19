@@ -256,3 +256,10 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
  #salesRead{grid-column:1;grid-row:3;margin:0;font-size:12px}
  #salesPanel>small{grid-column:2;grid-row:3;font-size:11px}
 }
+
+.storeClaims{padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:white;font-size:13px}
+.storeClaims .claimActions{align-items:center}
+.storeClaims a{color:#2454ad}
+#naverCheck{border-color:#138457;color:#116747}
+#realCancel .primary{background:#ad3225;color:white}
+#liveClaim{line-height:1.6}
