@@ -51,6 +51,7 @@ export async function sync(req,res,project,key,origin='http://127.0.0.1:5189'){
  const session=JSON.parse(Buffer.from(req.headers.authorization.split('.')[1],'base64url')).session_id
  if(!session)return send(403,{})
  const sid=u.id+':'+session
+ if(req.url!=='/naver/disconnect'&&await json(project+'/rest/v1/rpc/cl_can_use',{method:'POST',headers:{apikey:key,Authorization:req.headers.authorization,'Content-Type':'application/json'},body:'{}'})!==true)return send(403,{})
  const owner=u.id===env.NOEUL_OWNER_ID
  if(req.url==='/naver/disconnect'){
  stores.delete(sid)

@@ -1,7 +1,7 @@
 {
   "buildCommand": "node deploy.mjs",
   "outputDirectory": "dist",
-  "rewrites": [{"source":"/admin","destination":"/index.html"}],
+  "rewrites": [{"source":"/pricing","destination":"/index.html"},{"source":"/admin","destination":"/index.html"}],
   "headers": [{
     "source": "/(.*)",
     "headers": [

@@ -215,3 +215,5 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 .storeActions input{width:100%;min-width:0}
 .sitePanel .webItem[hidden]{display:none}
 #siteForm textarea{display:block;width:100%;box-sizing:border-box;padding:10px;font:13px/1.5 monospace;resize:vertical}
+.clPlan{display:block;background:#ecf5ed;color:#255947;padding:10px 4%;font-size:13px;font-weight:600;text-decoration:none}
+.clPlan.urgent{background:#ffeddf;color:#9d3e1a}

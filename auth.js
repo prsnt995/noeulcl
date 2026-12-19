@@ -93,7 +93,7 @@ export async function websiteApi(body){
  const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',
  headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)})
  const result=await response.json().catch(()=>({}))
- if(!response.ok)throw Error(({login:'다시 로그인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',connection:'연결 실패 · 공개 HTTPS 주소, 인증 방식, JSON 응답을 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
+ if(!response.ok)throw Error(({subscription:'이용권을 확인해주세요.',login:'다시 로그인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',connection:'연결 실패 · 공개 HTTPS 주소, 인증 방식, JSON 응답을 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
  return result
 }
 
@@ -122,5 +122,12 @@ export async function clMembers(offset=0){
  if(!user||!cloud)throw Error('로그인 필요')
  const {data,error}=await client.rpc('cl_admin_members',{start_at:offset})
  if(error||!Array.isArray(data))throw Error('조회 권한 확인 필요')
+ return data
+}
+
+export async function billing(name,args={}){
+ if(!user||!cloud)throw Error('로그인 필요')
+ const {data,error}=await client.rpc(name,args)
+ if(error)throw error
  return data
 }

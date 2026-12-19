@@ -11,6 +11,6 @@ const content=dashboard.match(/<body class="desk">([\s\S]*?)<script type="module
 const html=(await readFile('login.html','utf8')).replace('</template>',()=>content+'</template>')
 const policy=`<meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${url}">`
 await writeFile('dist/index.html',html.replace('<meta charset="utf-8">',tag=>tag+policy))
-for(const file of ['style.css','app.js','entry.js','admin.js','admin.css'])await copyFile(file,'dist/'+file)
+for(const file of ['style.css','app.js','entry.js','admin.js','admin.css','pricing.js','plans.js'])await copyFile(file,'dist/'+file)
 const modules=await Promise.all(['scope.mjs','webcsv.mjs','supabase.js','auth.js'].map(file=>readFile(file,'utf8')))
 await writeFile('dist/cloud.js','const [url,key]='+JSON.stringify([url,key])+';\n'+modules.join('\n;\n'))

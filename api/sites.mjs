@@ -33,6 +33,8 @@ export default async function handler(req,res){
   if(!r.ok)return fail(401,'login')
   user=await r.json()
   if(!user.id||!user.email_confirmed_at)return fail(401,'login')
+  const access=await fetch(new URL('/rest/v1/rpc/cl_can_use',url),{method:'POST',headers:{apikey,Authorization:auth,'Content-Type':'application/json'},body:'{}',redirect:'error',signal:AbortSignal.timeout(5000)})
+  if(!access.ok||await access.json()!==true)return fail(403,'subscription')
  }catch{return fail(503,'auth')}
  if(!allowed(user.id))return fail(429,'limit')
  let site,action,channel,owner,provider

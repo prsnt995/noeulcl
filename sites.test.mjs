@@ -57,10 +57,11 @@ test('test connection, encrypted settings and retrieval for a simulated seller',
  const secret=genSaltSync(4)
  const env=process.env
  Object.assign(env,{SITE_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'sample'})
- let entry
+ let entry,canUse=true
  t.mock.method(globalThis,'setTimeout',(fn)=>{queueMicrotask(fn)})
  t.mock.method(globalThis,'fetch',async url=>{
   const path=new URL(url).pathname
+  if(path==='/rest/v1/rpc/cl_can_use')return Response.json(canUse)
   if(path==='/auth/v1/user')return Response.json({id:'abc',email_confirmed_at:'ok'})
   if(path==='/rest/v1/order_preferences')return Response.json([{settings:{sellers:{0:entry},websites:Array(500).fill({...entry,provider:0,connectionId:"shop-500"})}}])
   if(path.endsWith('/oauth2/token'))return Response.json({access_token:'sample'})
@@ -81,6 +82,11 @@ test('test connection, encrypted settings and retrieval for a simulated seller',
  await handler({...req,body:{action:'sync',channel:505,connectionId:'shop-500'}},res)
  assert.equal(res.code,200)
  assert.equal(res.body.rows[0].channel,505)
+ canUse=false
+ await handler({...req,body:{action:'sync',channel:0}},res)
+ assert.equal(res.code,403)
+ assert.equal(res.body.error,'subscription')
+ canUse=true
  for(const [channel,connectionId] of [[506,'shop-500'],[505,'wrong'],[6.1,'shop-500']]){
   await handler({...req,body:{action:'sync',channel,connectionId}},res)
   assert.equal(res.code,400)
