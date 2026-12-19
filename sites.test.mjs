@@ -4,6 +4,22 @@ import {randomBytes} from 'node:crypto'
 import {publicAddress,config,normalize,seal,unseal,headersFor} from './lib/sites.mjs'
 import {orderLines,maskedPhone} from './scope.mjs'
 import handler from './api/sites.mjs'
+import {withConnection} from './scope.mjs'
+test('account connections survive reload, keep unrelated settings and reject accidental replacement',()=>{
+ const entry={connectionId:'seller-a',token:'sealed'}
+ const settings=withConnection({sites:{3:true},name:'store'},0,entry)
+ const restored=JSON.parse(JSON.stringify(settings))
+ assert.equal(restored.sellers[0].token,'sealed')
+ assert.equal(restored.sites[0],true)
+ assert.equal(restored.sites[3],true)
+ assert.throws(()=>withConnection(restored,0,entry))
+ assert.throws(()=>withConnection(restored,1,{connectionId:'missing'}))
+ const extra=withConnection(restored,6,{...entry,connectionId:'site'})
+ assert.equal(extra.sellers[0].connectionId,'seller-a')
+ assert.equal(extra.websites[0].connectionId,'site')
+ assert.throws(()=>withConnection(extra,6,entry))
+ assert.equal(withConnection(extra,6,entry,extra.websites[0]).websites[0],entry)
+})
 const example={endpoint:'https://shop.example.com/orders',method:'bearer',key:'sample'}
 test('website connections limit hosts, paths and credentials',()=>{
  for(const endpoint of ['http://example.com/orders','https://localhost/orders','https://127.0.0.1/orders','https://example.com/orders?token=1','https://example.com/'])assert.throws(()=>config({...example,endpoint}))

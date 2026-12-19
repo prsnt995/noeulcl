@@ -1,5 +1,5 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
-import {salesSeries} from './cloud.js'
+import {salesSeries,withConnection} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -238,7 +238,11 @@ let preferenceQueue=Promise.resolve()
 function updatePrefs(change){
  const task=preferenceQueue.then(async()=>{
  const next=change(prefs)
- if(cloud)Object.assign(next,await preferences(next))
+ if(cloud){
+  const stored=await preferences(next)
+  if(!stored?.revision)throw Error('저장 확인 실패')
+  Object.assign(next,stored)
+ }
  else localStorage.setItem('prefs-'+area,JSON.stringify(next))
  prefs=next
  registerSites()
@@ -269,7 +273,7 @@ $('#shops').onclick=()=>{
  <div class="connectChoices">
  ${cloud&&location.protocol==='https:'?[0,1].map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
  <button id="newSite" class="primary">＋ 웹사이트 · 앱 API 추가</button>
- </div><small>판매처를 선택하면 필요한 정보만 안내해 드려요.</small></div>
+ </div><small>연결 정보는 내 계정에 암호화해 저장합니다. 다른 기기에서도 같은 계정으로 로그인하면 자동 연결됩니다.</small></div>
  <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
  <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form></details>`)
@@ -320,7 +324,7 @@ $('#shipping').onclick=()=>{
  draw()
 }
 function connectNaver(){
- if(location.protocol==='https:')return toast('네이버 연결은 PC 로컬 앱에서 진행하세요.')
+ if(location.protocol==='https:')return sellerForm(0,!!connection(0)?.token)
  open('네이버 스마트스토어 연결',`<p><a target="_blank" rel="noopener noreferrer" href="https://apicenter.commerce.naver.com/ko">네이버 커머스API센터 ↗</a>에서 내 스토어 애플리케이션의 주문 조회 권한을 확인하세요. 개인 구매 내역은 지원하지 않습니다.</p>
  <p>최근 24시간에 변경된 판매 주문을 조회하고 내 Supabase에 저장합니다. 대시보드가 열려 있으면 5분마다 확인합니다. 네이버 비밀번호를 입력하지 마세요.</p>
  <form autocomplete="off"><label class="wide">애플리케이션 ID<input name="client_id" required maxlength="150" autocomplete="off"></label>
@@ -744,7 +748,7 @@ function sitePanel(){
  box.innerHTML=`<div class="row"><strong>내 웹사이트 · 앱</strong></div>
  <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 대시보드를 열어 두면 5분 간격으로 순차 조회합니다. 연결 수에 따라 더 걸릴 수 있습니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
  connectedSites().map((s,j)=>s.manual?manualRow(s,j):`<div class="webItem"><div><strong>${esc(s.name)}</strong><small>${esc(s.host)}</small>
- <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'연결됨'):'연결 해제 · 기존 주문 보관'}</small></div>
+ <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'계정에 저장됨'):'연결 해제 · 기존 주문 보관'}</small></div>
  ${s.token?'<button data-pull="'+j+'">동기화</button><button data-stop="'+j+'">해제</button>':'<button data-renew="'+j+'">다시 연결</button>'}</div>`).join('')
  dialog.append(box)
  $('#newSite').onclick=()=>siteForm()
@@ -817,7 +821,7 @@ function siteForm(existing){
  <div id="safeDomain" class="wide notice">테스트 시 입력한 주소로 키가 전송됩니다. 로그인 비밀번호는 입력하지 마세요.</div>
  <div class="wide" id="testResult" role="status"></div>
  <button type="button" id="siteBack">뒤로</button><button class="primary" id="siteTest">연결 테스트</button>
- <button class="primary wide" type="button" id="siteSave" disabled hidden>저장하고 주문 가져오기</button>
+ <button class="primary wide" type="button" id="siteSave" disabled hidden>계정에 저장 · 주문 가져오기</button>
  <details class="wide" id="advancedSite"><summary>고급 설정 · 주문 항목 직접 연결</summary>
  <p>왼쪽은 주문 필드, 오른쪽은 내 API 경로입니다. list는 주문 배열, 나머지는 각 주문 기준입니다. items가 있으면 상품 필드는 각 품목 기준입니다. 날짜는 YYYY-MM-DD, 금액은 원 단위입니다.</p>
  <label>JSON 매핑<textarea name="mapping" rows="6" maxlength="1600" placeholder='{"list":"data.orders","order_number":"id","customer_name":"buyer.name","product":"title","total_amount":"amount","date":"created","status":"state","statuses":{"PAID":"paid"}}'></textarea></label>
@@ -925,7 +929,7 @@ function siteForm(existing){
   try{
    const response=await websiteApi({action:'test',mapping,autoMap:!mapping,endpoint:url.href,method:el.method.value,key:el.method.value==='bearer'?el.key.value.trim().replace(/^Bearer\s+/i,''):el.key.value.trim(),secret:el.secret.value.trim()})
    if(version!==revision||!f.isConnected)return
-   result={name,host:response.host,token:response.token,connectionId:crypto.randomUUID()}
+   result={name,host:response.host,token:response.token,connectionId:crypto.randomUUID(),savedAt:new Date().toISOString()}
    const detected=Object.entries(response.suggested||{})
    const titles={list:'주문 목록',items:'상품 목록',order_number:'주문번호',date:'주문일',total_amount:'결제금액',status:'주문상태',customer_name:'주문자',product:'상품명',quantity:'수량'}
    msg.textContent=name+' · '+response.host+' · 주문 '+response.count+'건 확인'+(detected.length?'\n자동 연결 항목을 확인하세요.\n'+detected.map(([k,v])=>titles[k]+' ← '+v).join(' · '):'')+(response.count?'':'\n주문이 없어 항목 형식은 확인하지 못했습니다.')
@@ -947,16 +951,8 @@ function siteForm(existing){
   save.disabled=test.disabled=true
   msg.textContent='연결 저장 중…'
   try{
-   await updatePrefs(p=>{
-    const websites=[...(p.websites||[])]
-    if(websites[index]!==previous)throw Error()
-    websites[index]=item
-    return {...p,websites,sites:{...p.sites,[index+6]:true}}
-   })
-  }catch{save.disabled=test.disabled=false;msg.textContent='저장 실패 · 새로고침 후 다시 시도하세요.';return}
-  render()
-  if(f.isConnected&&dialog.open)$('#shops').click()
-  await syncSite(index+6).catch(()=>{})
+   await saveConnection(f,index+6,item,previous)
+  }catch{save.disabled=test.disabled=false;msg.textContent='저장 실패 · 새로고침 후 다시 시도하세요.'}
  }
 }
 
@@ -965,9 +961,9 @@ function connection(channel){
 }
 function connectionInfo(i){
  if(connection(i)?.manual)return '수동 등록'
- if(connection(i)?.token)return 'API 연결 · 순차 동기화'
+ if(connection(i)?.token)return '계정에 저장됨 · API 자동 동기화'
  if(i===5)return orders.some(o=>o.channel===5&&o.imported)?'PC 연동 · 저장된 주문':'PC 확장 프로그램'
- if(i===0||i===1)return orders.some(o=>o.channel===i&&o.imported)?'저장된 주문':'판매자 API 설정 필요'
+ if(i===0||i===1)return orders.some(o=>o.channel===i&&o.imported)?'API 미연결 · 기존 주문만 표시':'판매자 API 설정 필요'
  if(i>=6)return '연결 해제 · 저장된 주문'
  return '수동 등록'
 }
@@ -1006,19 +1002,39 @@ function sellerPanel(){
   finally{b.disabled=false}
  }
 }
+async function saveConnection(form,target,value,previous){
+ const controls=[...form.elements].filter(el=>!el.disabled)
+ const close=dialog.querySelector('button')
+ const prevent=e=>e.preventDefault()
+ dialog.addEventListener('cancel',prevent)
+ close.disabled=true
+ controls.forEach(el=>el.disabled=true)
+ try{
+  await updatePrefs(p=>withConnection(p,target,value,previous))
+  if(connection(target)?.connectionId!==value.connectionId||connection(target)?.token!==value.token)throw Error('저장 확인 실패')
+ }finally{
+  dialog.removeEventListener('cancel',prevent)
+  close.disabled=false
+  controls.forEach(el=>el.disabled=false)
+ }
+ render()
+ if(form.isConnected&&dialog.open)$('#shops').click()
+ toast(channels[target]+' · 내 계정에 연결 저장 완료')
+ await syncSite(target).catch(()=>toast('연결은 저장되었습니다. 채널 관리에서 동기화 상태를 확인하세요.'))
+}
 function sellerForm(i,additional=false,existing){
  const previous=connectedSites()[existing]
  const naver=i===0
- open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 주문 조회 전용이며 로그인 비밀번호는 입력하지 마세요.</p>
+ open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 로그인 비밀번호는 입력하지 마세요. 인증 성공 후 내 계정에 암호화해 저장하고 주문을 가져옵니다.</p>
  <form id="sellerForm" autocomplete="off">
  ${additional?'<label class="wide">스토어 이름<input name="storeName" maxlength="32" required value="'+esc(previous?.name)+'" '+(previous?"readonly":"")+' placeholder="예: 본점 / 2호점"></label>':""}
  ${naver?'':'<label class="wide">Vendor ID<input name="vendor" maxlength="50" required></label>'}
  <label class="wide">${naver?'애플리케이션 ID':'Access Key'}<input name="key" type="password" required autocomplete="new-password" maxlength="150"></label>
  <label class="wide">${naver?'애플리케이션 시크릿':'Secret Key'}<input name="secret" type="password" autocomplete="new-password" required maxlength="256"></label>
- <div class="wide notice">${naver?'네이버 커머스API':'쿠팡 OPEN API'}에서 최근 7일간 주문을 조회합니다. 연결 시 인증 정보는 암호화하여 저장합니다. 주문번호, 상품, 옵션, 수량, 금액, 이름, 제공된 연락처와 배송 정보가 내 계정에 저장됩니다. 취소 및 환불은 전송하지 않습니다.</div>
+ <div class="wide notice">${naver?'네이버 커머스API':'쿠팡 OPEN API'}에서 최근 7일간 주문을 조회합니다. 연결 시 인증 정보는 암호화하여 저장합니다. 주문번호, 상품, 옵션, 수량, 금액, 이름, 제공된 연락처와 배송 정보가 내 계정에 저장됩니다. 연결 시 취소 및 환불 요청은 전송하지 않습니다. 로그아웃해도 연결이 유지됩니다.</div>
  <div class="wide" id="sellerResult" role="status"></div>
- <button id="sellerBack" type="button">채널 관리</button><button class="primary" id="sellerTest">연결 테스트</button>
- <button class="wide primary" type="button" id="sellerSave" disabled hidden>저장하고 주문 가져오기</button></form>`)
+ <button id="sellerBack" type="button">채널 관리</button><button class="primary" id="sellerTest">인증 · 계정에 저장</button>
+ <button class="wide primary" type="button" id="sellerSave" disabled hidden>저장 다시 시도</button></form>`)
  const f=$('#sellerForm'),status=$('#sellerResult'),test=$('#sellerTest'),save=$('#sellerSave')
  let entry,seq=0
  $('#sellerBack').onclick=()=>$('#shops').click()
@@ -1029,35 +1045,40 @@ function sellerForm(i,additional=false,existing){
   const name=f.elements.storeName?.value.trim()
   if(additional&&(!name||(!previous&&channels.includes(name))))return status.textContent='다른 스토어 이름을 입력하세요.'
   const rev=seq
+  const values=Object.fromEntries(new FormData(f))
+  const hold=e=>e.preventDefault()
+  const close=dialog.querySelector('button')
+  const lock=on=>{
+   close.disabled=on
+   for(const el of f.elements)if(el!==save)el.disabled=on
+   if(on)dialog.addEventListener('cancel',hold)
+   else dialog.removeEventListener('cancel',hold)
+  }
+  lock(true)
   save.disabled=test.disabled=true
   status.textContent='판매자 주문 조회 중…'
   try{
-   const result=await websiteApi({action:'test',channel:i,...Object.fromEntries(new FormData(f))})
-   if(seq!==rev||!f.isConnected)return
-   entry={host:result.host,token:result.token,connectionId:crypto.randomUUID(),...(additional?{name,provider:i}:{})}
+   const result=await websiteApi({action:'test',channel:i,...values})
+   if(seq!==rev||!f.isConnected||!dialog.open)return
+   entry={host:result.host,token:result.token,connectionId:crypto.randomUUID(),savedAt:new Date().toISOString(),...(additional?{name,provider:i}:{})}
    f.elements.key.value=f.elements.secret.value=''
-   status.textContent='인증 성공 · '+result.count+'건 조회. 저장하면 주문을 가져옵니다.'
-   save.disabled=save.hidden=false;test.hidden=true;save.focus()
+   status.textContent='인증 성공 · 내 계정에 저장 중…'
+   lock(false)
+   save.disabled=false;test.hidden=true
+   await save.onclick()
   }catch(err){status.textContent=err.message}
-  finally{test.disabled=false}
+  finally{lock(false)}
  }
  save.onclick=async()=>{
   if(!entry||save.disabled)return
   const value=entry,index=existing??connectedSites().length,target=additional?index+6:i
   save.disabled=test.disabled=true
   try{
-   await updatePrefs(p=>{
-    const sites={...p.sites,[target]:true}
-    if(!additional)return {...p,sellers:{...p.sellers,[i]:value},sites}
-    const websites=[...(p.websites||[])]
-    if(websites[index]!==previous)throw Error()
-    websites[index]=value
-    return {...p,websites,sites}
-   })
-  }catch{save.disabled=test.disabled=false;status.textContent='저장 실패 · 새로고침 후 다시 시도하세요.';return}
-  render()
-  if(f.isConnected&&dialog.open)$('#shops').click()
-  await syncSite(target).catch(()=>{})
+   await saveConnection(f,target,value,previous)
+  }catch{
+   save.hidden=save.disabled=false
+   status.textContent='저장 실패 · 다른 기기에서 설정을 변경했다면 새로고침 후 확인하세요.'
+  }
  }
 }
 

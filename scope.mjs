@@ -1,3 +1,16 @@
+export function withConnection(prefs,target,entry,previous){
+ if(!entry?.token||!entry.connectionId||!Number.isSafeInteger(target)||![0,1].includes(target)&&target<6)throw Error('Invalid connection')
+ const sites={...prefs.sites,[target]:true}
+ if(target<6){
+  if(prefs.sellers?.[target]?.token)throw Error('Already connected')
+  return {...prefs,sellers:{...prefs.sellers,[target]:entry},sites}
+ }
+ const websites=[...(prefs.websites||[])]
+ if(target-6>websites.length||websites[target-6]!==previous)throw Error('Connection changed')
+ websites[target-6]=entry
+ return {...prefs,websites,sites}
+}
+
 // "today" is the dashboard's Korean calendar date. Price is the order total.
 export function salesSeries(orders,today,period){
  const monthly=period===12
