@@ -1,3 +1,4 @@
+import {isNoeulProduction} from '../scope.mjs'
 import {config,download,normalize,suggestMapping,seal,unseal,requireOK} from '../lib/sites.mjs'
 import {naver,coupang} from '../markets.mjs'
 function settings(body,channel){
@@ -21,7 +22,7 @@ function allowed(id){
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  const fail=(code,error)=>res.status(code).json({error})
- if(req.method!=='POST'||req.headers.origin!=='https://noeulcl.vercel.app'||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return fail(403,'denied')
+ if(req.method!=='POST'||!isNoeulProduction(req.headers.origin)||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return fail(403,'denied')
  const auth=req.headers.authorization
  if(!/^Bearer [\w.-]{20,8192}$/.test(auth||''))return fail(401,'login')
  const {SITE_ENCRYPTION_KEY:hex,SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:apikey}=process.env

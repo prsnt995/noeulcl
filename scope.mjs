@@ -1,3 +1,7 @@
+export function isNoeulProduction(origin){
+ return origin==='https://www.noeulcl.com'||origin==='https://noeulcl.vercel.app'
+}
+
 export function channelScope(channels,orders,area,prefs,mode,selected){
  const available=channels.map((_,i)=>i).filter(i=>{
  if(area==='demo'&&i<6)return true

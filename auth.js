@@ -87,7 +87,7 @@ export async function readMarkets(path="/sync",credentials){
 }
 
 export async function websiteApi(body){
- if(!user||!cloud||location.origin!=='https://noeulcl.vercel.app')throw Error('로그인 후 운영 사이트에서 이용하세요.')
+ if(!user||!cloud||!isNoeulProduction(location.origin))throw Error('로그인 후 운영 사이트에서 이용하세요.')
  const {data}=await client.auth.getSession()
  if(!data.session)throw Error('다시 로그인하세요.')
  const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',

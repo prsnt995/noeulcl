@@ -34,6 +34,13 @@ test('legacy lines and masked phones',()=>{
  assert.equal(maskedPhone('01000001234'),'•••-••••-1234')
  assert.equal(maskedPhone(''),'미제공')
 })
+test('only the two production origins can reach API authentication',async()=>{
+ for(const origin of ['https://www.noeulcl.com','https://noeulcl.vercel.app','https://www.noeulcl.com.example.org','http://www.noeulcl.com','https://noeul.me',undefined]){
+  const res={setHeader(){},status(n){this.code=n;return this},json(){}}
+  await handler({method:'POST',headers:{origin,'content-type':'application/json'}},res)
+  assert.equal(res.code,['https://www.noeulcl.com','https://noeulcl.vercel.app'].includes(origin)?401:403)
+ }
+})
 test('no unauthenticated website requests',async()=>{
  const res={setHeader(){},status(n){this.code=n;return this},json(){}}
  await handler({method:'POST',headers:{origin:'https://noeulcl.vercel.app','content-type':'application/json'}},res)
