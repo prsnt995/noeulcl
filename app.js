@@ -1,4 +1,4 @@
-import {cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -224,9 +224,17 @@ function savePreferences(){
 $('#profile').onclick=profile
 $('#googleEntry').onclick=()=>cloud?profile():login()
 $('#shops').onclick=()=>{
- open('채널 관리',`<p>연동한 사이트와 직접 추가한 채널만 주문 목록에 표시됩니다. 수동 채널을 해제해도 기존 주문은 보관됩니다. 별칭 란에 비밀번호나 API 키를 입력하지 마세요. 판매자 API는 전용 연결 화면에서 설정하세요. 에이블리·지그재그·개인 구매는 수동 관리입니다.</p>
+ open('채널 관리',`
+ <div class="connectStart"><strong>어디서 주문을 가져올까요?</strong>
+ <div class="connectChoices">
+ ${cloud&&location.protocol==='https:'?[0,1].map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
+ <button id="newSite" class="primary">＋ 웹사이트 · 앱 API 추가</button>
+ </div><small>판매처를 선택하면 필요한 정보만 안내해 드려요.</small></div>
+ <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
  <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
- <button class="primary wide">채널 정보 저장</button></form>`)
+ <button class="primary wide">채널 정보 저장</button></form></details>`)
+ dialog.scrollTop=0
+ for(const b of dialog.querySelectorAll("[data-fast]"))b.onclick=()=>{const i=Number(b.dataset.fast);sellerForm(i,!!connection(i)?.token)}
  if(location.protocol==='https:')sellerPanel()
  sitePanel()
  if(cloud&&bridgeAvailable()){
@@ -628,7 +636,7 @@ async function syncSite(channel){
 function sitePanel(){
  const box=document.createElement('div')
  box.className='sitePanel'
- box.innerHTML=`<div class="row"><strong>웹사이트 · 앱 API</strong><button class="primary" id="newSite">＋ 웹사이트 · 앱 API 추가</button></div>
+ box.innerHTML=`<div class="row"><strong>내 웹사이트 · 앱</strong></div>
  <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 대시보드를 열어 두면 5분 간격으로 순차 조회합니다. 연결 수에 따라 더 걸릴 수 있습니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
  connectedSites().map((s,j)=>s.manual?manualRow(s,j):`<div class="webItem"><div><strong>${esc(s.name)}</strong><small>${esc(s.host)}</small>
  <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'연결됨'):'연결 해제 · 기존 주문 보관'}</small></div>
@@ -692,14 +700,20 @@ function sitePanel(){
 }
 function siteForm(existing){
  const previous=connectedSites()[existing]
- open('웹사이트 · 앱 API 추가',`<p>본인이 관리하는 쇼핑몰의 <b>주문 조회 전용</b> API를 연결하세요. 홈페이지 주소나 로그인 비밀번호는 사용할 수 없습니다.</p>
+ open(previous?'웹사이트 다시 연결':'웹사이트 · 앱 연결',`
+ <p class="connectIntro">쇼핑몰 관리자에서 <b>주문 조회 주소</b>와 <b>읽기 전용 키</b>를 복사해 붙여넣으세요.</p>
  <form id="siteForm" autocomplete="off">
- <label class="wide">사이트 / 앱 이름<input name="siteName" maxlength="32" required placeholder="내 쇼핑몰" value="${esc(previous?.name)}" ${previous?'readonly':''}></label>
- <label class="wide">주문 API 주소 (HTTPS)<input name="endpoint" type="url" maxlength="480" placeholder="https://shop.example.com/api/orders" required></label>
- <label class="wide">인증 방식<select name="method"><option value="bearer">Bearer Token</option><option value="api-key">X-API-Key + X-API-Secret (선택)</option><option value="basic">Basic Auth · API Key + Secret</option></select></label>
- <label class="wide">API Key / Token<input name="key" type="password" maxlength="512" autocomplete="new-password" required></label>
- <label class="wide" id="secretLine" hidden>API Secret<input name="secret" type="password" maxlength="512" autocomplete="new-password"></label>
- <details class="wide"><summary>다른 JSON 형식 연결 · 필드 매핑 (선택)</summary>
+ <label class="wide">주문 API 주소<input name="endpoint" type="url" maxlength="480" placeholder="https://shop.example.com/api/orders" required autocapitalize="none" spellcheck="false">
+ <small id="urlHint">홈페이지 대신 주문 목록을 보내는 HTTPS 주소가 필요해요.</small></label>
+ <label class="wide">표시 이름<input name="siteName" maxlength="32" placeholder="주소에서 자동 입력 · 변경 가능" value="${esc(previous?.name)}" ${previous?'readonly':''}></label>
+ <label class="wide">발급받은 키 종류<select name="method"><option value="bearer">토큰 한 개 (Bearer Token)</option><option value="api-key">API 키 (X-API-Key)</option><option value="basic">키 + 시크릿 (Basic Auth)</option></select></label>
+ <label class="wide"><span id="keyLabel">토큰</span><input name="key" type="password" maxlength="512" autocomplete="new-password" placeholder="토큰 붙여넣기" required></label>
+ <label class="wide" id="secretLine" hidden><span id="secretTitle">API Secret</span><input name="secret" type="password" maxlength="512" autocomplete="new-password"></label>
+ <div id="safeDomain" class="wide notice">테스트 시 입력한 주소로 키가 전송됩니다. 로그인 비밀번호는 입력하지 마세요.</div>
+ <div class="wide" id="testResult" role="status"></div>
+ <button type="button" id="siteBack">뒤로</button><button class="primary" id="siteTest">연결 테스트</button>
+ <button class="primary wide" type="button" id="siteSave" disabled hidden>저장하고 주문 가져오기</button>
+ <details class="wide" id="advancedSite"><summary>고급 설정 · 주문 항목 직접 연결</summary>
  <p>왼쪽은 주문 필드, 오른쪽은 내 API 경로입니다. list는 주문 배열, 나머지는 각 주문 기준입니다. items가 있으면 상품 필드는 각 품목 기준입니다. 날짜는 YYYY-MM-DD, 금액은 원 단위입니다.</p>
  <label>JSON 매핑<textarea name="mapping" rows="6" maxlength="1600" placeholder='{"list":"data.orders","order_number":"id","customer_name":"buyer.name","product":"title","total_amount":"amount","date":"created","status":"state","statuses":{"PAID":"paid"}}'></textarea></label>
  <button type="button" id="mapExample">예시 입력</button></details>
@@ -718,10 +732,7 @@ function siteForm(existing){
 }]}</pre>
  <p>주문 상태 · paid, processing, shipped, delivered, cancel_requested, canceled, return_requested, returned, exchange_requested, exchanged, pending_payment, confirming, refund_pending, refunded, expired</p>
  <p>여러 상품은 items 배열에 product, size, color, quantity를 넣으세요. 선택 항목 · option, customer_phone, recipient_name, recipient_phone, postal_code, shipping_address, delivery_note, courier, tracking_number. 금액은 원 단위 정수입니다.</p></details>
- <div class="wide notice">테스트 시 입력한 주소로 인증 정보를 보냅니다. 도메인을 확인하세요. 연결 후 인증 정보는 암호화하여 저장합니다.</div>
- <div class="wide" id="testResult" role="status"></div>
- <button type="button" id="siteBack">채널 관리</button><button class="primary" id="siteTest">연결 테스트</button>
- <button class="primary wide" type="button" id="siteSave" disabled>연결하기</button></form>`)
+ </form>`)
  dialog.scrollTop=0
  if(!cloud){ $('#siteForm').querySelectorAll('input,button.primary').forEach(x=>x.disabled=true); $('#testResult').textContent='미리보기 · 운영 환경에서 로그인 후 연결할 수 있습니다.' }
  const f=$('#siteForm'),el=f.elements,msg=$('#testResult'),test=$('#siteTest'),save=$('#siteSave')
@@ -735,6 +746,7 @@ function siteForm(existing){
  $('#siteBack').onclick=()=>$('#shops').click()
  if(area==='demo'&&!cloud){
   el.siteName.disabled=false
+  el.siteName.required=true
   el.endpoint.value='https://shop.example.com/api/orders'
   msg.textContent='체험 모드 · 이름을 입력하면 예시 주문 1건을 추가합니다. 외부 연결이나 인증 정보 저장은 없습니다.'
   test.textContent='예시 주문으로 체험'
@@ -758,19 +770,44 @@ function siteForm(existing){
   }
   return
  }
- f.oninput=()=>{
-  revision++
-  result=null
-  save.disabled=true
-  msg.textContent=''
+ let customName=!!previous
+ el.siteName.oninput=()=>{customName=!!el.siteName.value.trim()}
+ function guide(){
+  const value=el.endpoint.value.trim()
+  if(!customName)el.siteName.value=suggestSiteName(value,channels)
+  let url
+  try{url=new URL(value)}catch{}
+  const ok=url?.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&url.pathname!=='/'
+  $('#urlHint').textContent=!value?'홈페이지 대신 주문 목록을 보내는 HTTPS 주소가 필요해요.':ok?'사이트 주소 확인 · '+url.hostname:'주문 API 주소 전체를 붙여넣으세요. 키는 주소에 넣지 마세요.'
+  $('#safeDomain').textContent=ok?'테스트 시 '+url.hostname+'에만 키를 보냅니다. 주소를 확인하세요. 연결 후 키는 암호화하여 저장합니다.':'테스트 시 입력한 주소로 키가 전송됩니다. 로그인 비밀번호는 입력하지 마세요.'
+  const keyLabel=el.method.value==='bearer'?'토큰':'API Key'
+  $('#keyLabel').textContent=keyLabel
+  el.key.placeholder=keyLabel+' 붙여넣기'
+  $('#secretTitle').textContent=el.method.value==='basic'?'API Secret (필수)':'X-API-Secret (선택)'
   $('#secretLine').hidden=el.method.value==='bearer'
   el.secret.required=el.method.value==='basic'
   if($('#secretLine').hidden)el.secret.value=''
  }
+ el.endpoint.onblur=()=>{
+  const raw=el.endpoint.value.trim()
+  if(/^[a-z0-9.-]+\.[a-z]{2,}\//i.test(raw))el.endpoint.value='https://'+raw
+  guide()
+ }
+ f.oninput=()=>{
+  revision++
+  result=null
+  save.disabled=save.hidden=true
+  test.hidden=false
+  msg.textContent=''
+  guide()
+ }
+ guide()
  f.onsubmit=async e=>{
   e.preventDefault()
+  if(!cloud||test.disabled||result)return
+  guide()
   const name=el.siteName.value.trim(),version=revision
-  if(!name||connectedSites().some((s,i)=>i!==existing&&s.name===name)||channels.slice(0,6).includes(name))return msg.textContent='다른 사이트 이름을 입력하세요.'
+  if(name.length===0||connectedSites().some((s,i)=>i!==existing&&s.name===name)||channels.slice(0,6).includes(name))return msg.textContent='다른 사이트 이름을 입력하세요.'
   let url
   try{url=new URL(el.endpoint.value)}catch{}
   if(!url||url.protocol!=='https:'||url.search||url.hash||url.username||url.password||url.port||url.pathname==='/')return msg.textContent='쿼리 없이 HTTPS 주문 API 경로를 입력하세요.'
@@ -781,13 +818,22 @@ function siteForm(existing){
   test.disabled=save.disabled=true
   msg.textContent='연결 확인 중…'
   try{
-   const response=await websiteApi({action:'test',mapping,endpoint:url.href,method:el.method.value,key:el.key.value.trim(),secret:el.secret.value.trim()})
+   const response=await websiteApi({action:'test',mapping,autoMap:!mapping,endpoint:url.href,method:el.method.value,key:el.method.value==='bearer'?el.key.value.trim().replace(/^Bearer\s+/i,''):el.key.value.trim(),secret:el.secret.value.trim()})
    if(version!==revision||!f.isConnected)return
    result={name,host:response.host,token:response.token,connectionId:crypto.randomUUID()}
-   msg.textContent=response.host+' · 주문 '+response.count+'건 확인. 연결하기를 눌러 저장하세요.'
-   save.disabled=false
+   const detected=Object.entries(response.suggested||{})
+   const titles={list:'주문 목록',items:'상품 목록',order_number:'주문번호',date:'주문일',total_amount:'결제금액',status:'주문상태',customer_name:'주문자',product:'상품명',quantity:'수량'}
+   msg.textContent=name+' · '+response.host+' · 주문 '+response.count+'건 확인'+(detected.length?'\n자동 연결 항목을 확인하세요.\n'+detected.map(([k,v])=>titles[k]+' ← '+v).join(' · '):'')+(response.count?'':'\n주문이 없어 항목 형식은 확인하지 못했습니다.')
+   save.disabled=save.hidden=false
+   test.hidden=true
+   save.focus()
    el.key.value=el.secret.value=''
-  }catch(err){if(version===revision)msg.textContent=err.message}
+  }catch(err){
+   if(version===revision){
+    msg.textContent=err.message
+    if(err.message.includes('주문 데이터'))$('#advancedSite').open=true
+   }
+  }
   finally{test.disabled=false}
  }
  save.onclick=async()=>{
@@ -858,7 +904,7 @@ function sellerPanel(){
 function sellerForm(i,additional=false,existing){
  const previous=connectedSites()[existing]
  const naver=i===0
- open(channels[i]+' 판매자 연결',`<p>본인 판매자 계정의 주문 조회용 API 정보만 입력하세요. 쇼핑몰 로그인 비밀번호는 사용하지 않습니다.</p>
+ open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 주문 조회 전용이며 로그인 비밀번호는 입력하지 마세요.</p>
  <form id="sellerForm" autocomplete="off">
  ${additional?'<label class="wide">스토어 이름<input name="storeName" maxlength="32" required value="'+esc(previous?.name)+'" '+(previous?"readonly":"")+' placeholder="예: 본점 / 2호점"></label>':""}
  ${naver?'':'<label class="wide">Vendor ID<input name="vendor" maxlength="50" required></label>'}
@@ -867,13 +913,14 @@ function sellerForm(i,additional=false,existing){
  <div class="wide notice">${naver?'네이버 커머스API':'쿠팡 OPEN API'}에서 최근 7일간 주문을 조회합니다. 연결 시 인증 정보는 암호화하여 저장합니다. 주문번호, 상품, 옵션, 수량, 금액, 이름, 제공된 연락처와 배송 정보가 내 계정에 저장됩니다. 취소 및 환불은 전송하지 않습니다.</div>
  <div class="wide" id="sellerResult" role="status"></div>
  <button id="sellerBack" type="button">채널 관리</button><button class="primary" id="sellerTest">연결 테스트</button>
- <button class="wide primary" type="button" id="sellerSave" disabled>연결하기</button></form>`)
+ <button class="wide primary" type="button" id="sellerSave" disabled hidden>저장하고 주문 가져오기</button></form>`)
  const f=$('#sellerForm'),status=$('#sellerResult'),test=$('#sellerTest'),save=$('#sellerSave')
  let entry,seq=0
  $('#sellerBack').onclick=()=>$('#shops').click()
- f.oninput=()=>{entry=null;seq++;save.disabled=true;status.textContent=''}
+ f.oninput=()=>{entry=null;seq++;save.hidden=save.disabled=true;test.hidden=false;status.textContent=''}
  f.onsubmit=async e=>{
   e.preventDefault()
+  if(test.disabled||entry)return
   const name=f.elements.storeName?.value.trim()
   if(additional&&(!name||(!previous&&channels.includes(name))))return status.textContent='다른 스토어 이름을 입력하세요.'
   const rev=seq
@@ -884,8 +931,8 @@ function sellerForm(i,additional=false,existing){
    if(seq!==rev||!f.isConnected)return
    entry={host:result.host,token:result.token,connectionId:crypto.randomUUID(),...(additional?{name,provider:i}:{})}
    f.elements.key.value=f.elements.secret.value=''
-   status.textContent='인증 성공 · '+result.count+'건 조회. 연결하기를 눌러 저장하세요.'
-   save.disabled=false
+   status.textContent='인증 성공 · '+result.count+'건 조회. 저장하면 주문을 가져옵니다.'
+   save.disabled=save.hidden=false;test.hidden=true;save.focus()
   }catch(err){status.textContent=err.message}
   finally{test.disabled=false}
  }

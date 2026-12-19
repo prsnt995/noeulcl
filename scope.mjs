@@ -135,3 +135,13 @@ export function matchCjLabels(text,orders,channel){
  if(!changes.length)throw Error('등록할 주문이 없습니다.')
  return changes
 }
+
+export function suggestSiteName(value,used){
+ let host
+ try{host=new URL(value).hostname.replace(/^www\./,'')}catch{return ''}
+ if(!host)return ''
+ const names=new Set(used.map(s=>s.toLowerCase()))
+ let suffix=''
+ for(let i=2;names.has((host.slice(0,32-suffix.length)+suffix).toLowerCase());i++)suffix=' '+i
+ return host.slice(0,32-suffix.length)+suffix
+}

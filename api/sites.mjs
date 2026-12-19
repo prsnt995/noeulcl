@@ -1,4 +1,4 @@
-import {config,download,normalize,seal,unseal,requireOK} from '../lib/sites.mjs'
+import {config,download,normalize,suggestMapping,seal,unseal,requireOK} from '../lib/sites.mjs'
 import {naver,coupang} from '../markets.mjs'
 function settings(body,channel){
  if(channel>=6)return config(body)
@@ -73,11 +73,16 @@ export default async function handler(req,res){
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
   else data=await download(site)
- }catch{return fail(422,provider<6?'seller':'connection')}
+ }catch(err){return fail(422,provider<6?'seller':err.message==='siteAuth'?'siteAuth':'connection')}
  try{
+  let suggested
+  if(action==='test'&&provider>=6&&!site.mapping&&req.body.autoMap===true){
+   suggested=suggestMapping(data)
+   site=config({...site,mapping:suggested})
+  }
   const rows=provider<6?data.map(row=>({...row,channel})):normalize(data,site.mapping)
   requireOK(rows.every(x=>x.product&&Number.isSafeInteger(x.qty)&&x.qty>0&&Number.isFinite(x.price)))
-  if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,token:seal(site,owner,key)})
+  if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,suggested,token:seal(site,owner,key)})
   return res.status(200).json({rows})
  }catch{return fail(422,'format')}
 }

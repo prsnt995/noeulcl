@@ -119,3 +119,27 @@ test('sync reaches every eligible channel before repeating',async()=>{
  assert.equal(nextSyncChannel(ids,last,3000000),6)
  assert.equal(nextSyncChannel([505],last,3000000),undefined)
 })
+
+test('suggests unique store labels without exposing the URL path',async()=>{
+ const {suggestSiteName}=await import('./scope.mjs')
+ assert.equal(suggestSiteName('https://www.myshop.com/orders',[]),'myshop.com')
+ assert.equal(suggestSiteName('https://myshop.com/orders',['MYSHOP.com','myshop.com 2']),'myshop.com 3')
+ assert.equal(suggestSiteName('invalid',[]),'')
+})
+test('detects nested order keys and maps without exposing sample values',async()=>{
+ const {suggestMapping}=await import('./lib/sites.mjs')
+ const data={data:{orders:[{id:55,orderNumber:'ORDER12',orderDate:'2026-01-10',buyer:{name:'Private'},totalAmount:'5700',orderStatus:'paid',line_items:[{productName:'Tee',qty:'3'}]}]}}
+ const m=suggestMapping(data)
+ assert.equal(m.list,'data.orders')
+ assert.equal(m.customer_name,'buyer.name')
+ assert.ok(!JSON.stringify(m).includes('Private'))
+ const [o]=normalize(data,m)
+ assert.equal(o.num,'ORDER12')
+ assert.equal(o.qty,3)
+ assert.equal(o.product,'Tee')
+ assert.equal(o.price,5700)
+ assert.equal(o.person,'Private')
+ assert.throws(()=>suggestMapping({results:[],data:[]}))
+ assert.throws(()=>suggestMapping([{order_id:12,orderNumber:13}]))
+ assert.throws(()=>normalize({orders:[],has_more:true},{}))
+})
