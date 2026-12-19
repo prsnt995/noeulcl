@@ -104,3 +104,34 @@ export function nextSyncChannel(indexes,lastAttempt,now){
  }
  return selected
 }
+
+export function cjNumber(value){
+ const digits=String(value??'').replace(/[-\s]/g,'')
+ return /^\d{10,12}$/.test(digits)?digits:''
+}
+export function cjLink(value){
+ const number=cjNumber(value)
+ return number?'https://www.cjlogistics.com/ko/tool/parcel/tracking?gnbInvcNo='+number:''
+}
+export function matchCjLabels(text,orders,channel){
+ const lines=text.trim().split(/\r?\n/).filter(x=>x.trim())
+ const used=new Set(orders.filter(o=>+o.carrier===1).map(o=>cjNumber(o.tracking)).filter(Boolean))
+ const ids=new Set(),changes=[]
+ for(const [i,line] of lines.entries()){
+  const parts=line.split(/\t|,/).map(s=>s.trim().replace(/^"(.*)"$/,'$1').trim())
+  if(i===0&&/^(상품주문번호|주문번호)$/.test(parts[0])&&/^(운송장번호|송장번호)$/.test(parts[1])&&parts.length===2)continue
+  const tracking=cjNumber(parts[1])
+  const fail=reason=>{throw Error((i+1)+'행 · '+reason)}
+  if(parts.length!==2||!parts[0]||!tracking)fail('주문번호와 CJ 송장번호 두 열을 확인하세요.')
+  const matches=orders.filter(o=>o.mode===1&&o.channel===channel&&String(o.num)===parts[0])
+  if(matches.length!==1)fail('선택한 판매처에 일치하는 주문이 없습니다.')
+  const o=matches[0]
+  if(o.fulfillment||![0,1].includes(o.status)||o.tracking||ids.has(o.id))fail('이미 등록된 주문이거나 출고 대기 주문이 아닙니다.')
+  if(used.has(tracking))fail('이미 사용한 CJ 송장번호입니다.')
+  ids.add(o.id)
+  used.add(tracking)
+  changes.push({...o,carrier:'1',tracking})
+ }
+ if(!changes.length)throw Error('등록할 주문이 없습니다.')
+ return changes
+}

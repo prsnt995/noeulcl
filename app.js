@@ -1,4 +1,4 @@
-import {isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -247,14 +247,14 @@ $('#shops').onclick=()=>{
 }
 $('#shipping').onclick=()=>{
  const items=scope().scoped.filter(printable)
- open('송장 관리',`<p>${modes[mode]} · ${items.length}건 · 송장번호를 복사해 택배사에서 조회하세요. 운송장 발급 및 배송 상태 변경은 자동으로 처리되지 않습니다.</p>
+ open('송장 관리',`<p>${modes[mode]} · ${items.length}건 · CJ는 조회를 누르면 해당 운송장으로 이동합니다. 다른 택배사는 번호를 복사해 조회하세요. 운송장 발급 및 배송 상태 변경은 자동으로 처리되지 않습니다.</p>
  <input id="findParcel" placeholder="주문번호, 상품명, 송장번호 검색" type="search">
  <div id="parcels"></div>`)
  function draw(){
  const query=$('#findParcel').value.toLowerCase()
  $('#parcels').innerHTML=items.map((o,i)=>{
  if(![o.num,o.tracking,o.product,o.person].join(' ').toLowerCase().includes(query))return ''
- const link=trackingSites[o.carrier]
+ const link=+o.carrier===1?cjLink(o.tracking)||trackingSites[1]:trackingSites[o.carrier]
  return `<div class="parcel"><div><strong>${esc(itemSummary(o))}</strong><small>${esc(o.num)} · ${states[o.status]}</small><small>${+o.carrier?carriers[o.carrier]:''} ${esc(o.tracking)||'송장 미등록'}</small></div>
  ${o.tracking?`<button data-copy="${i}">복사</button>${link?`<a href="${link}" target="_blank" rel="noopener noreferrer">조회 ↗</a>`:''}`:''}
  <button data-label="${i}">라벨 인쇄</button><button data-edit="${i}">${o.tracking?'수정':'송장 등록'}</button></div>`
@@ -935,7 +935,7 @@ function operations(view='pack'){
  const active=sales.filter(o=>[0,1].includes(o.status)&&!o.fulfillment)
  const sent=sales.filter(o=>o.fulfillment&&[2,3].includes(o.status))
  const returns=sales.filter(o=>[6,7,8,9].includes(o.status))
- const menu={pack:'출고 준비',stock:'상품 매칭 · 재고',send:'송장 등록',pickup:'회수 관리',setup:'택배사 설정'}
+ const menu={pack:'출고 준비',cj:'CJ CNPLUS',stock:'상품 매칭 · 재고',send:'송장 등록',pickup:'회수 관리',setup:'택배사 설정'}
  open('출고 · 회수 관리',`<div class="opsBar">${Object.entries(menu).map(([k,v])=>`<button data-view="${k}" class="${view===k?'primary':''}">${v}</button>`).join('')}</div>
  <div class="opsSummary"><div>출고 대기 <b>${active.length}</b></div><div>송장 등록 대기 <b>${sent.filter(o=>!o.fulfillment.sent).length}</b></div><div>회수 대상 <b>${returns.filter(o=>[6,8].includes(o.status)).length}</b></div></div>
  <div id="work"></div><p id="workMessage" role="alert"></p>`)
@@ -970,13 +970,70 @@ function operations(view='pack'){
   finally{syncBusy=false;dialog.oncancel=null;render();operations(view)}
   $('#workMessage').textContent=count===list.length?action+' · '+count+'건 완료':count+'건 저장됨 · 나머지는 새로고침 후 확인해주세요.'
  }
+ if(view==='cj'){
+  const ready=active.filter(o=>!o.tracking)
+  const linked=sales.filter(o=>+o.carrier===1&&cjLink(o.tracking))
+  const pickups=returns.filter(o=>+o.carrier===1&&[6,8].includes(o.status))
+  const choices=[...new Set(ready.map(o=>o.channel))]
+  const trackingLink=(n,label)=>cjLink(n)?'<a target="_blank" rel="noopener noreferrer" href="'+cjLink(n)+'">'+label+' ↗</a>':''
+  const note='안녕하세요. CJ대한통운 계약 고객입니다. 자사 주문관리 시스템 NoeulCL에서 배송 상태 조회, 운송장 발번 및 출력, 반품 회수 접수를 연동하고 싶습니다. 택배 시스템 연동 신청 절차, 개발 가이드와 테스트 환경, 인증 방식, 허용 IP 및 운영 승인 조건을 안내 부탁드립니다.'
+  work.innerHTML=`<div class="cjHeader"><div><h3>CJ대한통운 · CNPLUS</h3><small>주관고객번호 ${cfg.contract?'등록됨':'미등록'} · 직접 API 미연결</small></div><div class="opsBar"><a href="https://loisparcelp.cjlogistics.com/index.do" rel="noopener noreferrer" target="_blank">CJ 기업고객 로그인 ↗</a><button id="cjSettings">계약 정보</button></div></div>
+  <div class="opsBar"><button id="cjTrack">배송 조회 ${linked.length}건</button><button id="cjPick">반품 · 회수 ${pickups.length}건</button><button id="cjLabels">발급 송장 가져오기</button></div>
+  <div id="cjArea"></div>
+  <details class="cjGuide"><summary>자동 연동 신청 안내</summary><p>현재는 CJ에서 발급한 송장을 등록하고 공식 사이트에서 조회합니다. 자동 발번 및 회수 접수는 계약 담당자에게 API 연동을 신청하세요. 로그인 비밀번호나 비밀키는 입력하지 마세요.</p>
+  <p>${note}</p><button id="copyCjGuide">담당자 문의 문구 복사</button></details>`
+  const area=$('#cjArea')
+  $('#copyCjGuide').onclick=async e=>{try{await navigator.clipboard.writeText(note);$('#copyCjGuide').textContent='복사됨'}catch{msg.textContent='문의 문구를 직접 복사하세요.'}}
+  $('#cjSettings').onclick=()=>operations('setup')
+  const select=id=>{
+   msg.textContent=''
+   for(const b of work.querySelectorAll('.opsBar button'))b.classList.toggle('primary',b.id===id)
+  }
+  $('#cjTrack').onclick=()=>{
+   select('cjTrack')
+   area.innerHTML=`<p>주문을 검색하거나 CJ 송장번호를 입력하세요. 조회 시 번호가 CJ대한통운에 전달됩니다. 배송 상태는 CJ 사이트에서 확인하세요.</p>
+   <div class="opsBar"><input id="cjFind" type="search" placeholder="주문번호 · 상품명 · 송장번호" aria-label="CJ 배송 검색"><span id="cjGo"></span></div><div id="cjResults"></div>`
+   $('#cjFind').oninput=()=>{
+    const query=$('#cjFind').value.trim().toLowerCase()
+    $('#cjGo').innerHTML=trackingLink(query,'번호로 조회')
+    $('#cjResults').innerHTML=linked.filter(o=>[o.num,o.orderNumber,o.product,channels[o.channel],cjNumber(o.tracking),o.tracking].join(' ').toLowerCase().includes(query)).map(o=>`<div class="opsLine">${card(o)}<span>${esc(o.tracking)}</span>${trackingLink(o.tracking,'CJ 배송 조회')}</div>`).join('')||empty
+   }
+   $('#cjFind').oninput()
+  }
+  $('#cjPick').onclick=()=>{
+   select('cjPick')
+   area.innerHTML=`<p>네이버 등 판매처에서 자동 회수되었는지 먼저 확인하세요. 예약은 CJ 공식 페이지에서 직접 완료해야 합니다.</p>
+   <button id="cjRecords">회수 상태 · 송장 기록</button>
+   ${pickups.map(o=>`<div class="opsLine">${card(o)}<span>원송장 ${esc(o.tracking)}<br>${trackingLink(o.tracking,'원송장 조회')}</span>
+   ${o.pickup?.number||o.claim?.tracking?trackingLink(o.pickup?.number||o.claim?.tracking,'회수 조회')||'번호 확인 필요':+o.pickup?.stage>0?'회수 기록 있음':'<a href="https://www.cjlogistics.com/ko/tool/parcel/reservation-return" target="_blank" rel="noopener noreferrer">CJ 반품 예약 ↗</a>'}</div>`).join('')||empty}`
+   $('#cjRecords').onclick=()=>operations('pickup')
+  }
+  $('#cjLabels').onclick=()=>{
+   select('cjLabels')
+   area.innerHTML=`<p>CNPLUS에서 발급한 주문번호와 운송장번호 두 열을 엑셀에서 복사하세요. 주문번호는 NoeulCL에 표시된 개별 주문번호와 일치해야 합니다. 송장만 저장하며 재고와 출고 상태는 변경하지 않습니다.</p>
+   ${choices.length?'<label>판매처<select id="cjChannel">'+choices.map(i=>'<option value="'+i+'">'+esc(channels[i])+'</option>').join('')+'</select></label><textarea id="cjPaste" rows="5" maxlength="150000" aria-label="발급 송장 붙여넣기" placeholder="주문번호&#9;운송장번호"></textarea><button id="cjMatch">주문 매칭 확인</button><div id="cjPreview"></div>':'<p class="opsEmpty">송장 미등록 출고 대기 주문이 없습니다.</p>'}`
+   if(!choices.length)return
+   const reset=()=>{$('#cjPreview').replaceChildren();msg.textContent=''}
+   $('#cjPaste').oninput=$('#cjChannel').onchange=reset
+   $('#cjMatch').onclick=()=>{
+    reset()
+    try{
+     const changes=matchCjLabels($('#cjPaste').value,orders,+$('#cjChannel').value)
+     $('#cjPreview').innerHTML=changes.map(o=>'<div class="opsLine">'+card(o)+'<strong>'+esc(o.tracking)+'</strong></div>').join('')+'<button id="cjSave" class="primary">확인한 송장 '+changes.length+'건 저장</button>'
+     $('#cjSave').onclick=()=>commit(changes,'CJ 발급 송장 등록')
+    }catch(e){msg.textContent=e.message}
+   }
+  }
+  $('#cjTrack').click()
+  return
+ }
  if(view==='setup'){
   work.innerHTML=`<h3>배송 기본 정보</h3><form><label>기본 택배사${courier(cfg.carrier)}</label>
   ${field('contract','CJ 주관고객번호',cfg.contract)}${field('partner','협력사 코드 (선택)',cfg.partner)}
   ${field('sender','보내는 분',cfg.sender)}${field('senderPhone','발송인 연락처',cfg.senderPhone)}
   ${field('from','출고지 주소',cfg.from)}${field('returnAddress','반품지 주소',cfg.returnAddress)}
   ${field('fee','기본 배송비 (원)',cfg.fee||0,'number')}
-  <div class="wide notice">CJ대한통운 · 공식 API 미연결<br>계약 정보와 발송지 저장용입니다. 비밀번호나 API 비밀키는 입력하지 마세요. 운송장은 계약 시스템에서 발급하세요.</div>
+  <div class="wide notice">CJ대한통운 CNPLUS · 공식 API 미연결<br>계약 정보와 발송지 저장용입니다. 비밀번호나 API 비밀키는 입력하지 마세요. 운송장은 계약 시스템에서 발급하세요.</div>
   <button class="wide primary">내 배송 설정 저장</button></form>`
   work.querySelector('form').onsubmit=e=>{
    e.preventDefault();const dispatch=Object.fromEntries(new FormData(e.target))

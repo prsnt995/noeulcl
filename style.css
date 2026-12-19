@@ -217,3 +217,7 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 #siteForm textarea{display:block;width:100%;box-sizing:border-box;padding:10px;font:13px/1.5 monospace;resize:vertical}
 .clPlan{display:block;background:#ecf5ed;color:#255947;padding:10px 4%;font-size:13px;font-weight:600;text-decoration:none}
 .clPlan.urgent{background:#ffeddf;color:#9d3e1a}
+.cjHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;background:#f0f6fe;border-radius:12px;margin:16px 0}.cjHeader h3{margin:0 0 5px}.cjHeader small{color:#485674}
+.cjGuide{margin-top:20px;padding:16px;border:1px solid var(--line);border-radius:10px}.cjGuide summary{cursor:pointer;font-weight:bold}
+#cjArea .opsLine{grid-template-columns:minmax(160px,1fr) auto auto;overflow-wrap:anywhere}#cjArea a{color:#245b9e;font-weight:600;text-decoration:underline}#cjArea input{min-width:min(290px,100%)}#cjPaste{width:100%;display:block;padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:8px}
+@media(max-width:650px){#cjArea .opsLine{grid-template-columns:1fr}.cjHeader{flex-wrap:wrap}}
