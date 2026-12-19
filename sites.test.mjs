@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
-import {publicAddress,config,normalize,seal,unseal,headersFor} from './lib/sites.mjs'
+import {publicAddress,config,normalize,seal,unseal,headersFor,fieldPaths,suggestMapping as autoMap} from './lib/sites.mjs'
 import {orderLines,maskedPhone} from './scope.mjs'
 import handler from './api/sites.mjs'
 import {withConnection} from './scope.mjs'
@@ -21,6 +21,36 @@ test('account connections survive reload, keep unrelated settings and reject acc
  assert.equal(withConnection(extra,6,entry,extra.websites[0]).websites[0],entry)
 })
 const example={endpoint:'https://shop.example.com/orders',method:'bearer',key:'sample'}
+test('custom auth and filter parameters survive encrypted reconnection',()=>{
+ const key=randomBytes(32)
+ const entry=config({...example,endpoint:example.endpoint+'?limit=50&status=paid',method:'header',header:'X-Store-Token'})
+ const saved=config(unseal(seal(entry,'owner',key),'owner',key))
+ assert.equal(headersFor(saved)['X-Store-Token'],'sample')
+ assert.equal(saved.endpoint,entry.endpoint)
+ assert.equal(headersFor(config({...example,method:'token'})).Authorization,'Token sample')
+ for(const header of ['Host','Cookie','Proxy-Authorization','X-Forwarded-Token','X-Key\r\nFoo'])assert.throws(()=>config({...example,method:'header',header}))
+ for(const search of ['?api_key=secret','?limit=101','?redirect=http://example.com','?status=x&secret=y'])assert.throws(()=>config({...example,endpoint:example.endpoint+search}))
+})
+test('detects nested product lists, Korean dates and order status with won amounts',()=>{
+ const data={result:{list:[{orderId:321,createdAt:'2026-12-19T16:20:00Z',buyer:{name:'Private'},total:'15,000.00',state:'결제 완료',lineItems:[{name:'상품',qty:'2'}]}]}}
+ const [o]=normalize(data,autoMap(data))
+ assert.deepEqual([o.date,o.qty,o.price,o.status,o.product],['2026-12-20',2,15000,0,'상품'])
+ const schema=fieldPaths(data)
+ assert.ok(schema.arrays.includes('result.list[].lineItems'))
+ assert.ok(schema.fields.includes('result.list[].lineItems[].name'))
+ assert.ok(!JSON.stringify(schema).includes('Private'))
+ assert.ok(schema.fields.includes('result.list[].buyer.name'))
+})
+test('unfamiliar field names can be mapped without exposing the order',()=>{
+ const body={feed:[{ref:'Q-4',day:'2026-12-19',seller:'Customer A',amount:49000,flag:'P1',lines:[{kind:'Blue',count:3}],secret:'private'}]}
+ const paths=fieldPaths(body)
+ assert.ok(paths.fields.includes('feed[].lines[].kind'))
+ assert.ok(!JSON.stringify(paths).includes('secret'))
+ const map={list:'feed',order_number:'ref',date:'day',customer_name:'seller',total_amount:'amount',status:'flag',statuses:{P1:'paid'},items:'lines',product:'kind',quantity:'count'}
+ assert.equal(normalize(body,map)[0].qty,3)
+ body.feed[0].amount='23.99'
+ assert.throws(()=>normalize(body,map))
+})
 test('website connections limit hosts, paths and credentials',()=>{
  for(const endpoint of ['http://example.com/orders','https://localhost/orders','https://127.0.0.1/orders','https://example.com/orders?token=1','https://example.com/'])assert.throws(()=>config({...example,endpoint}))
  for(const ip of ['10.0.0.5','127.0.0.1','169.254.169.254','::1','100.64.2.1','192.168.0.1','172.20.2.2'])assert.equal(publicAddress(ip),false)

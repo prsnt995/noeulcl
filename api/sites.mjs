@@ -1,5 +1,5 @@
 import {isNoeulProduction} from '../scope.mjs'
-import {config,download,normalize,suggestMapping,seal,unseal,requireOK} from '../lib/sites.mjs'
+import {config,download,normalize,suggestMapping,seal,unseal,requireOK,fieldPaths} from '../lib/sites.mjs'
 import {naver,coupang} from '../markets.mjs'
 import {inspectNaver} from '../naver.mjs'
 function settings(body,channel){
@@ -102,16 +102,22 @@ export default async function handler(req,res){
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
   else data=await download(site)
- }catch(err){return fail(422,provider<6?'seller':err.message==='siteAuth'?'siteAuth':'connection')}
+ }catch(err){return fail(422,provider<6?'seller':['siteAuth','remoteLimit','notFound','redirect','notJson'].includes(err.message)?err.message:'connection')}
  try{
   let suggested
-  if(action==='test'&&provider>=6&&!site.mapping&&req.body.autoMap===true){
+  if(provider>=6&&((!site.mapping&&action==='test'&&req.body.autoMap===true)||(action==='sync'&&site.detectOnSync))){
    suggested=suggestMapping(data)
-   site=config({...site,mapping:suggested})
+   site=config({...site,mapping:suggested,detectOnSync:!fieldPaths(data).fields.length})
   }
   const rows=provider<6?data.map(row=>({...row,channel})):normalize(data,site.mapping)
   requireOK(rows.every(x=>x.product&&Number.isSafeInteger(x.qty)&&x.qty>0&&Number.isFinite(x.price)))
   if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,suggested,token:seal(site,owner,key)})
   return res.status(200).json({rows})
- }catch{return fail(422,'format')}
+ }catch{
+  if(action==='test'&&provider>=6&&req.body.guide===true){
+   const schema=fieldPaths(data)
+   if(schema.arrays.length&&schema.fields.length)return res.status(200).json({needsMapping:true,schema})
+  }
+  return fail(422,'format')
+ }
 }

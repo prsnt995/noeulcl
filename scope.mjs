@@ -184,3 +184,11 @@ export function suggestSiteName(value,used){
  for(let i=2;names.has((host.slice(0,32-suffix.length)+suffix).toLowerCase());i++)suffix=' '+i
  return host.slice(0,32-suffix.length)+suffix
 }
+
+export function validQuery(u){
+ for(const [k,v] of u.searchParams){
+  if(!(/^(limit|per_page|page_size|pageSize|status|order|orderby|sort|from|to|after|before|date_from|date_to|created_at_min|created_at_max|updated_at_min|updated_at_max|format|fields|include|expand)$/.test(k)&&/^[a-zA-Z0-9_.,:+-]{1,160}$/.test(v)))return false
+  if(['limit','per_page','page_size','pageSize'].includes(k))if(!(/^([1-9]\d?|100)$/.test(v)))return false
+ }
+ return true
+}

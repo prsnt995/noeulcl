@@ -93,7 +93,7 @@ export async function websiteApi(body){
  const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',
  headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)})
  const result=await response.json().catch(()=>({}))
- if(!response.ok)throw Error(({subscription:'이용권을 확인해주세요.',login:'다시 로그인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',siteAuth:'인증 실패 · 키 종류와 주문 조회 권한을 확인하세요. 로그인 비밀번호는 사용할 수 없습니다.',connection:'주문 API에 연결할 수 없습니다. 홈페이지 주소가 아닌 HTTPS 주문 조회 주소인지 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
+ if(!response.ok)throw Error(({notFound:'주문 API 경로를 찾을 수 없습니다 (404).',notJson:'주문 목록을 JSON으로 반환하는 GET 주소인지 확인하세요.',redirect:'이동 전 주소입니다. 최종 HTTPS 주문 API 주소를 입력하세요.',remoteLimit:'판매처 요청 한도 초과 · 잠시 후 다시 시도하세요.',subscription:'이용권을 확인해주세요.',login:'다시 로그인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',siteAuth:'인증 실패 · 키 종류와 주문 조회 권한을 확인하세요. 로그인 비밀번호는 사용할 수 없습니다.',connection:'주문 API에 연결할 수 없습니다. 홈페이지 주소가 아닌 HTTPS 주문 조회 주소인지 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
  return result
 }
 

@@ -263,3 +263,13 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 #naverCheck{border-color:#138457;color:#116747}
 #realCancel .primary{background:#ad3225;color:white}
 #liveClaim{line-height:1.6}
+
+#siteForm [hidden]{display:none!important}
+#fieldGuide[open]{background:#f6f8fd;padding:12px;border-radius:10px}
+#fieldGuide label{display:block;min-width:0;margin:8px 0}
+#fieldGuide select{width:100%;margin-top:5px;padding-inline:8px;text-overflow:ellipsis}
+#orderPaths,#itemPaths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+#itemPaths{border-top:1px solid var(--line)}
+#usePaths{width:100%;margin-top:10px;color:#2454ad}
+#fieldGuide p{font-size:12px}
+@media(max-width:460px){#orderPaths,#itemPaths{grid-template-columns:1fr}}

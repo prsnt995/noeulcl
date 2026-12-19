@@ -1,5 +1,5 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
-import {salesSeries,withConnection} from './cloud.js'
+import {salesSeries,withConnection,validQuery} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -272,8 +272,8 @@ $('#shops').onclick=()=>{
  <div class="connectStart"><strong>어디서 주문을 가져올까요?</strong>
  <div class="connectChoices">
  ${cloud&&location.protocol==='https:'?[0,1].map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
- <button id="newSite" class="primary">＋ 웹사이트 · 앱 API 추가</button>
- </div><small>연결 정보는 내 계정에 암호화해 저장합니다. 다른 기기에서도 같은 계정으로 로그인하면 자동 연결됩니다.</small></div>
+ <button id="newSite" class="primary">＋ 웹사이트 · 앱 API 연결</button>
+ </div><small>다른 쇼핑몰은 웹사이트 · 앱 API 연결을 선택하세요. 주문 항목을 자동으로 찾고, 내 계정에 연결 정보를 암호화해 저장합니다.</small></div>
  <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
  <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form></details>`)
@@ -807,27 +807,68 @@ function sitePanel(){
   }
  }
 }
+function fieldGuide(form,schema){
+ const root=$('#fieldGuide')
+ const {arrays,fields}=schema
+ const candidates=arrays.filter(x=>!x.includes('[]'))
+ const label={order_number:'주문번호',date:'주문일',total_amount:'결제 금액 (원)',status:'주문 상태',customer_name:'주문자',customer_phone:'주문자 전화',recipient_name:'수취인',recipient_phone:'수취인 전화',shipping_address:'배송 주소',postal_code:'우편번호',delivery_note:'배송 메모',courier:'택배사',tracking_number:'송장번호',product:'상품명',quantity:'수량',option:'옵션',color:'색상',size:'사이즈'}
+ const line=['product','quantity','option','color','size']
+ let previous={}
+ try{previous=JSON.parse(form.elements.mapping.value)||{}}catch{}
+ const guesses={order_number:['orderNumber','order_id','orderId','number','id','주문번호'],date:['orderedAt','orderDate','created_at','createdAt','주문일'],customer_name:['customer.name','buyer.name','buyer_name','주문자'],total_amount:['amount','total','totalAmount','결제금액'],status:['state','orderStatus','주문상태'],product:['title','productName','product_name','name','상품명'],quantity:['qty','count','수량']}
+ const selectPath=(key,title,paths,initial,empty='기본 필드')=>`<label>${title}<select data-field="${key}"><option value="">${empty}</option>${paths.filter(Boolean).map(x=>'<option '+(x===initial?'selected':'')+' value="'+esc(x)+'">'+esc(x)+'</option>').join('')}</select></label>`
+ const subset=(arr,prefix)=>arr.filter(x=>x.startsWith(prefix)&&!x.slice(prefix.length).includes('[]')).map(x=>x.slice(prefix.length)).filter(Boolean)
+ const prefix=x=>x?x+'[].':''
+ root.hidden=false
+ root.open=true
+ root.innerHTML='<summary>주문 항목 연결</summary><p>응답 필드 이름만 표시합니다. 주문 목록과 상품 목록을 먼저 선택하고 아래 항목을 연결하세요.</p>'+selectPath('list','주문 목록',candidates,previous.list||candidates[0],'최상위 배열')+'<div id="orderPaths"></div><div id="itemPaths"></div><p>상태값이 다르면 한 줄에 하나씩 입력하세요. 예: 결제성공=paid</p><textarea rows="3" id="statusMap" aria-label="상태 연결" placeholder="결제성공=paid&#10;발송완료=shipped"></textarea><button type="button" id="usePaths">필드 적용 후 다시 테스트</button>'
+ const get=k=>root.querySelector('[data-field="'+k+'"]').value
+ const renderPaths=(keys,from)=>keys.map(k=>selectPath(k,label[k],from,previous[k]||(from.includes(k)?k:guesses[k]?.find(p=>from.includes(p))),k+' (기본)')).join('')
+ function items(){
+  $('#itemPaths').innerHTML=renderPaths(line,subset(fields,prefix(get('list'))+prefix(get('items'))))
+ }
+ function order(){
+  const p=prefix(get('list')),nested=subset(arrays,p)
+  $('#orderPaths').innerHTML=selectPath('items','상품 목록',nested,previous.items||nested[0],'주문에 상품 포함')+renderPaths(Object.keys(label).filter(k=>!line.includes(k)),subset(fields,p))
+  root.querySelector('[data-field="items"]').onchange=items
+  items()
+ }
+ root.querySelector('[data-field="list"]').onchange=order
+ order()
+ $('#statusMap').value=Object.entries(previous.statuses||{}).map(([k,v])=>k+'='+v).join('\n')
+ $('#usePaths').onclick=()=>{
+  const mapping=Object.fromEntries([...root.querySelectorAll('select')].filter(s=>s.value&&(s.dataset.field==="list"||s.value!==s.dataset.field)).map(s=>[s.dataset.field,s.value]))
+  const pairs=$('#statusMap').value.split('\n').filter(x=>x.trim()).map(x=>x.split('=').map(y=>y.trim()))
+  if(pairs.some(pair=>pair.length!==2||!pair[0]||!pair[1]))return toast('상태 연결은 기존값=변환값 형식입니다.')
+  if(pairs.length)mapping.statuses=Object.fromEntries(pairs)
+  form.elements.mapping.value=JSON.stringify(mapping)
+  form.requestSubmit()
+ }
+ root.scrollIntoView({block:'nearest'})
+}
 function siteForm(existing){
  const previous=connectedSites()[existing]
  open(previous?'웹사이트 다시 연결':'웹사이트 · 앱 연결',`
- <p class="connectIntro">쇼핑몰 관리자에서 <b>주문 조회 주소</b>와 <b>읽기 전용 키</b>를 복사해 붙여넣으세요.</p>
+ <p class="connectIntro"><b>① 주문 주소 → ② 인증 → ③ 테스트 · 저장</b><br>공개 HTTPS GET · JSON 주문 API를 연결합니다. 읽기 전용 키를 사용하세요.</p>
  <form id="siteForm" autocomplete="off">
  <label class="wide">주문 API 주소<input name="endpoint" type="url" maxlength="480" placeholder="https://shop.example.com/api/orders" required autocapitalize="none" spellcheck="false">
  <small id="urlHint">홈페이지 대신 주문 목록을 보내는 HTTPS 주소가 필요해요.</small></label>
  <label class="wide">표시 이름<input name="siteName" maxlength="32" placeholder="주소에서 자동 입력 · 변경 가능" value="${esc(previous?.name)}" ${previous?'readonly':''}></label>
- <label class="wide">발급받은 키 종류<select name="method"><option value="bearer">토큰 한 개 (Bearer Token)</option><option value="api-key">API 키 (X-API-Key)</option><option value="basic">키 + 시크릿 (Basic Auth)</option></select></label>
+ <label class="wide">발급받은 키 종류<select name="method"><option value="bearer">Bearer Token</option><option value="api-key">API 키 (X-API-Key)</option><option value="basic">키 + 시크릿 (Basic Auth)</option><option value="token">Authorization: Token</option><option value="header">직접 입력 · API 인증 헤더</option></select></label>
+ <label class="wide" id="headerLine" hidden>인증 헤더 이름<input name="header" maxlength="69" placeholder="예: X-Store-Token" autocomplete="off"><small>Key, Token, Auth, Authorization, Secret으로 끝나는 인증 헤더만 허용합니다.</small></label>
  <label class="wide"><span id="keyLabel">토큰</span><input name="key" type="password" maxlength="512" autocomplete="new-password" placeholder="토큰 붙여넣기" required></label>
  <label class="wide" id="secretLine" hidden><span id="secretTitle">API Secret</span><input name="secret" type="password" maxlength="512" autocomplete="new-password"></label>
  <div id="safeDomain" class="wide notice">테스트 시 입력한 주소로 키가 전송됩니다. 로그인 비밀번호는 입력하지 마세요.</div>
  <div class="wide" id="testResult" role="status"></div>
  <button type="button" id="siteBack">뒤로</button><button class="primary" id="siteTest">연결 테스트</button>
  <button class="primary wide" type="button" id="siteSave" disabled hidden>계정에 저장 · 주문 가져오기</button>
+ <details class="wide" id="fieldGuide" hidden></details>
  <details class="wide" id="advancedSite"><summary>고급 설정 · 주문 항목 직접 연결</summary>
  <p>왼쪽은 주문 필드, 오른쪽은 내 API 경로입니다. list는 주문 배열, 나머지는 각 주문 기준입니다. items가 있으면 상품 필드는 각 품목 기준입니다. 날짜는 YYYY-MM-DD, 금액은 원 단위입니다.</p>
  <label>JSON 매핑<textarea name="mapping" rows="6" maxlength="1600" placeholder='{"list":"data.orders","order_number":"id","customer_name":"buyer.name","product":"title","total_amount":"amount","date":"created","status":"state","statuses":{"PAID":"paid"}}'></textarea></label>
  <button type="button" id="mapExample">예시 입력</button></details>
  <details class="wide"><summary>지원하는 JSON 예시와 연결 방법</summary>
- <p>쇼핑몰 관리자에서 읽기 전용 키를 발급하세요. 공개 HTTPS GET 주소가 아래 형식으로 최근 주문을 최대 100건 반환해야 합니다. 페이지 이동, 쿼리 문자열 및 별도 서명 방식은 지원하지 않습니다.</p>
+ <p>최근 주문 최대 100건 · limit, per_page, status, sort, from, to 등 조회 조건을 사용할 수 있습니다. 예: /api/orders?limit=50. 주소에 인증 정보를 넣지 마세요. 자동 페이지 이동, 별도 서명과 OAuth 로그인은 지원하지 않습니다.</p>
  <pre>{"orders": [{
  "order_number": "A-100",
  "date": "2026-12-19",
@@ -846,6 +887,7 @@ function siteForm(existing){
  if(!cloud){ $('#siteForm').querySelectorAll('input,button.primary').forEach(x=>x.disabled=true); $('#testResult').textContent='미리보기 · 운영 환경에서 로그인 후 연결할 수 있습니다.' }
  const f=$('#siteForm'),el=f.elements,msg=$('#testResult'),test=$('#siteTest'),save=$('#siteSave')
  let result,revision=0
+ el.endpoint.addEventListener('input',()=>{if(!$('#fieldGuide').hidden){$('#fieldGuide').hidden=true;el.mapping.value=''}})
  $('#mapExample').onclick=()=>{
   if(!el.mapping.value.trim()){
    el.mapping.value=JSON.stringify(JSON.parse(el.mapping.placeholder),null,2)
@@ -886,14 +928,16 @@ function siteForm(existing){
   if(!customName)el.siteName.value=suggestSiteName(value,channels)
   let url
   try{url=new URL(value)}catch{}
-  const ok=url?.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&url.pathname!=='/'
+  const ok=url?.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.hash&&url.pathname!=='/'&&validQuery(url)
   $('#urlHint').textContent=!value?'홈페이지 대신 주문 목록을 보내는 HTTPS 주소가 필요해요.':ok?'사이트 주소 확인 · '+url.hostname:'주문 API 주소 전체를 붙여넣으세요. 키는 주소에 넣지 마세요.'
   $('#safeDomain').textContent=ok?'테스트 시 '+url.hostname+'에만 키를 보냅니다. 주소를 확인하세요. 연결 후 키는 암호화하여 저장합니다.':'테스트 시 입력한 주소로 키가 전송됩니다. 로그인 비밀번호는 입력하지 마세요.'
-  const keyLabel=el.method.value==='bearer'?'토큰':'API Key'
+  $('#headerLine').hidden=el.method.value!=='header'
+  el.header.required=el.method.value==='header'
+  const keyLabel=['token','bearer'].includes(el.method.value)?'토큰':'API Key'
   $('#keyLabel').textContent=keyLabel
   el.key.placeholder=keyLabel+' 붙여넣기'
   $('#secretTitle').textContent=el.method.value==='basic'?'API Secret (필수)':'X-API-Secret (선택)'
-  $('#secretLine').hidden=el.method.value==='bearer'
+  $('#secretLine').hidden=!['basic','api-key'].includes(el.method.value)
   el.secret.required=el.method.value==='basic'
   if($('#secretLine').hidden)el.secret.value=''
  }
@@ -919,7 +963,7 @@ function siteForm(existing){
   if(name.length===0||connectedSites().some((s,i)=>i!==existing&&s.name===name)||channels.slice(0,6).includes(name))return msg.textContent='다른 사이트 이름을 입력하세요.'
   let url
   try{url=new URL(el.endpoint.value)}catch{}
-  if(!url||url.protocol!=='https:'||url.search||url.hash||url.username||url.password||url.port||url.pathname==='/')return msg.textContent='쿼리 없이 HTTPS 주문 API 경로를 입력하세요.'
+  if(!url||url.protocol!=='https:'||!validQuery(url)||url.hash||url.username||url.password||url.port||url.pathname==='/')return msg.textContent='HTTPS 주문 API 주소를 확인하세요. 키는 인증란에 입력하고 지원하지 않는 조회 조건은 삭제하세요.'
   if(previous&&previous.host!==url.hostname)return msg.textContent='기존 도메인으로 다시 연결하세요.'
   let mapping
   try{if(el.mapping.value.trim())mapping=JSON.parse(el.mapping.value)}
@@ -927,8 +971,13 @@ function siteForm(existing){
   test.disabled=save.disabled=true
   msg.textContent='연결 확인 중…'
   try{
-   const response=await websiteApi({action:'test',mapping,autoMap:!mapping,endpoint:url.href,method:el.method.value,key:el.method.value==='bearer'?el.key.value.trim().replace(/^Bearer\s+/i,''):el.key.value.trim(),secret:el.secret.value.trim()})
-   if(version!==revision||!f.isConnected)return
+   const response=await websiteApi({action:'test',guide:true,header:el.header.value.trim(),mapping,autoMap:!mapping,endpoint:url.href,method:el.method.value,key:el.method.value==='bearer'?el.key.value.trim().replace(/^Bearer\s+/i,''):el.key.value.trim(),secret:el.secret.value.trim()})
+   if(version!==revision||!f.isConnected||!dialog.open)return
+   if(response.needsMapping){
+    msg.textContent='응답을 받았습니다. 아래에서 주문 항목과 상태값을 연결하세요.'
+    return fieldGuide(f,response.schema)
+   }
+   $('#fieldGuide').hidden=true
    result={name,host:response.host,token:response.token,connectionId:crypto.randomUUID(),savedAt:new Date().toISOString()}
    const detected=Object.entries(response.suggested||{})
    const titles={list:'주문 목록',items:'상품 목록',order_number:'주문번호',date:'주문일',total_amount:'결제금액',status:'주문상태',customer_name:'주문자',product:'상품명',quantity:'수량'}
