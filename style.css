@@ -301,3 +301,15 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 .moreStores button{flex:1 1 150px;justify-content:center;min-height:38px}
 .quickStores p{font-size:13px;margin:7px 0 12px;color:#505f73;line-height:1.55}
 @media(max-width:520px){.quickStores .connectChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.moreStores button{flex-basis:100%}}
+
+.product .productCode,.desk .product .productCode{color:#24578d;font-size:12px;font-weight:650;word-break:break-all;white-space:normal}
+.remoteClaim{padding:14px 16px;margin:12px 0;border:1px solid #dbe5f1;border-radius:12px;background:#f6f9fe;line-height:1.6;overflow-wrap:anywhere}
+.remoteClaim strong{color:#214977}.remoteClaim small{display:block;color:#53677e;font-size:12px;margin:3px 0}
+.remoteClaim p{margin:5px 0;color:#39495e}.remoteClaim button{color:#164a7f}
+.remoteClaim [data-decision=refund]{color:#ae341c}.remoteClaim .claimActions{flex-wrap:wrap}
+#reviewResult{margin:18px 0;overflow-wrap:anywhere}
+dialog .reviewAck{display:flex;flex-direction:row;align-items:center;gap:8px}
+dialog .reviewAck input{width:18px;height:18px;flex:none;margin:0}
+#decisionError{color:#a52c19}#feedWarnings{overflow-wrap:anywhere}
+#feedWarnings summary{cursor:pointer}#feedWarnings p{margin:6px 0}
+td .claimSummary{max-width:165px;white-space:normal;word-break:break-word;color:#395677}

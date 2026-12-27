@@ -1,4 +1,6 @@
 import {sellerRequest} from './lib/market-transport.mjs'
+import {productCodes} from './lib/product-codes.mjs'
+import {naverClaims,claimStatus} from './lib/claims.mjs'
 import {hash} from './bcrypt.mjs'
 class ApiError extends Error {}
 const kst=t=>new Date(t+32400000).toISOString().slice(0,-1)+'+09:00'
@@ -11,12 +13,14 @@ async function json(url,init){
  }
  return r.json()
 }
-export function naverRow({productOrder:p,order:o,delivery}){
+export function naverRow(data){
+ const {productOrder:p,order:o,delivery}=data
  const status=({PAYMENT_WAITING:10,PAYED:p.placeOrderStatus==='OK'?1:0,DELIVERING:2,DELIVERED:3,PURCHASE_DECIDED:3,CANCELED:5,RETURNED:7,EXCHANGED:9})[p.productOrderStatus]
- const claim=({CANCEL_REQUEST:4,RETURN_REQUEST:6,EXCHANGE_REQUEST:8})[p.claimStatus]
+ const marketClaims=naverClaims(data)
+ const claim=claimStatus(marketClaims,({CANCEL_REQUEST:4,RETURN_REQUEST:6,EXCHANGE_REQUEST:8})[p.claimStatus])
  if(!p.productOrderId||status==null&&claim==null)throw new ApiError('주문 상태 확인 필요')
  const phone=String(p.shippingAddress?.tel1||'').trim()
- return {channel:0,orderNumber:String(o.orderId||p.productOrderId),...(/^[+0-9() -]{8,24}$/.test(phone)?{phone}:{}),num:String(p.productOrderId),date:kst(Date.parse(o.orderDate)).slice(0,10),product:p.productName,option:p.productOption||'',qty:Number(p.quantity),price:Number(p.totalPaymentAmount),person:o.ordererName||'네이버',tracking:delivery?.trackingNumber||"",carrier:({CJGLS:"1",HANJIN:"2",HYUNDAI:"3",EPOST:"4",KGB:"5"})[delivery?.deliveryCompany]||"0",status:claim??status}
+ return {channel:0,...productCodes(p.sellerProductCode,p.productId||p.originalProductId,p.optionManageCode),orderNumber:String(o.orderId||p.productOrderId),...(/^[+0-9() -]{8,24}$/.test(phone)?{phone}:{}),num:String(p.productOrderId),date:kst(Date.parse(o.orderDate)).slice(0,10),product:p.productName,option:p.productOption||'',qty:Number(p.quantity),price:Number(p.totalPaymentAmount),person:o.ordererName||'네이버',tracking:delivery?.trackingNumber||"",carrier:({CJGLS:"1",HANJIN:"2",HYUNDAI:"3",EPOST:"4",KGB:"5"})[delivery?.deliveryCompany]||"0",status:claim??status,marketClaims}
 }
 const root='https://api.commerce.naver.com/external/v1/'
 const path=root+'pay-order/seller/product-orders/'
@@ -41,7 +45,15 @@ export async function inspectNaver(store,order){
  const row=naverRow(data[0]),p=data[0].productOrder
  if(row.num!==order.num||row.orderNumber!==order.orderNumber||row.qty!==order.qty||row.price!==order.price||row.product!==order.product)throw Error('order changed')
  const eligible=p.productOrderStatus==='PAYED'&&!p.claimStatus&&!row.tracking&&!order.tracking&&!order.fulfillment&&!order.naverAttempt&&[0,1,4].includes(order.status)&&Number.isSafeInteger(row.qty)&&row.qty>0&&Number.isSafeInteger(row.price)&&row.price>=0
- return {status:row.status,eligible,async cancel(reason,detail){
+ return {status:row.status,eligible,claims:row.marketClaims,async send(action,claim,detail){
+  if(!row.marketClaims.includes(claim)||!claim.actions.includes(action))throw Error('ineligible')
+  const type=claim.type
+  const suffix=action==='refund'?'return/approve':action==='collected'?'exchange/collect/approve':type+'/reject'
+  const request={method:'POST',headers}
+  if(action==='reject')request.body=JSON.stringify({[type==='return'?'rejectReturnReason':'rejectExchangeReason']:detail})
+  const result=await json(path+order.num+'/claim/'+suffix,request)
+  return result.data?.successProductOrderIds?.includes(order.num)===true&&!result.data?.failProductOrderInfos?.length
+ },async cancel(reason,detail){
   if(!eligible||!['SOLD_OUT','DELAYED_DELIVERY','INCORRECT_INFO','INTENT_CHANGED','COLOR_AND_SIZE','WRONG_ORDER','PRODUCT_UNSATISFIED'].includes(reason)||typeof detail!=='string'||!detail.trim()||detail.length>300)throw Error('invalid cancellation')
   const reply=await json(path+order.num+'/claim/cancel/request',{method:'POST',headers,body:JSON.stringify({cancelReason:reason,cancelDetailedReason:detail.trim(),cancelQuantity:row.qty})})
   return reply.data?.successProductOrderIds?.includes(order.num)===true&&!reply.data?.failProductOrderInfos?.length

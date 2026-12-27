@@ -1,3 +1,6 @@
+import {decideClaim} from '../lib/claim-decisions.mjs'
+import {wingClaims} from '../lib/wing-claims.mjs'
+import {syncZigzag} from '../lib/zigzag.mjs'
 import {startNoeul,noeulSettings,noeulOrders} from '../lib/noeul.mjs'
 import {zigzag,zigzagEndpoint} from '../lib/zigzag.mjs'
 import {isNoeulProduction,sellerChannels} from '../scope.mjs'
@@ -51,7 +54,7 @@ export default async function handler(req,res){
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
   action=body.action
-  requireOK(['test','sync','startNoeul','inspectNaver','cancelNaver'].includes(action))
+  requireOK(['test','sync','startNoeul','inspectNaver','cancelNaver','reviewClaim','submitClaim'].includes(action))
   channel=body.channel??6
   requireOK(Number.isSafeInteger(channel)&&(sellerChannels.includes(channel)||channel===5||channel>=6))
   provider=channel
@@ -77,11 +80,17 @@ export default async function handler(req,res){
     owner=user.id+':seller:'+provider
    }
    if(body.connectionId!=null)requireOK(body.connectionId===entry.connectionId)
-   if(action!=='sync')requireOK(provider===0&&entry.connectionId&&entry.connectionId===body.connectionId)
+   if(action!=='sync'){
+    const decision=action==='reviewClaim'||action==='submitClaim'
+    requireOK((decision?sellerChannels.includes(provider):provider===0)&&entry.connectionId&&entry.connectionId===body.connectionId)
+   }
    site=settings(unseal(entry.token,owner,key),provider)
    requireOK(new URL(site.endpoint).hostname===entry.host)
   }
  }catch{return fail(400,'settings')}
+ if(action==='reviewClaim'||action==='submitClaim'){
+  return decideClaim({body:req.body,user,site,provider,key,url,apikey,auth},res)
+ }
  if(action==='inspectNaver'||action==='cancelNaver'){
   const {id,version,confirm,reason,detail}=req.body
   if(typeof id!=='string'||!/^[-a-f0-9]{36}$/i.test(id)||!Number.isSafeInteger(version))return fail(400,'settings')
@@ -108,10 +117,16 @@ export default async function handler(req,res){
    return res.status(200).json({accepted,payload})
   }catch{return fail(502,'uncertain')}
  }
- let data
+ let data,claims,warnings
+ const withClaims=action==='sync'&&req.body.includeClaims===true
  try{
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
+  else if(provider===3&&withClaims){
+   const result=await syncZigzag(site)
+   data=result.rows
+   warnings=result.warnings
+  }
   else if(provider===3)data=await zigzag(site)
   else if(provider===5)data=await noeulOrders(site)
   else data=await download(site)
@@ -155,7 +170,12 @@ export default async function handler(req,res){
   const rows=provider<6?data.map(row=>({...row,channel})):normalize(data,site.mapping)
   requireOK(rows.every(x=>x.product&&Number.isSafeInteger(x.qty)&&x.qty>0&&Number.isFinite(x.price)))
   if(action==='test')return res.status(200).json({host:new URL(site.endpoint).hostname,count:rows.length,suggested,token:seal(site,owner,key)})
-  return res.status(200).json({rows})
+  if(provider===1&&withClaims){
+   const result=await wingClaims(site)
+   claims=result.claims
+   warnings=result.warnings
+  }
+  return res.status(200).json({rows,...(claims?{claims}:{}),...(warnings?.length?{claimWarning:true}:{})})
  }catch{
   if(action==='test'&&provider>=6&&req.body.guide===true){
    const schema=fieldPaths(data)

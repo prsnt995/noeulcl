@@ -102,7 +102,7 @@ export function orderLines(o){
   const lines=products.map((product,i)=>({product,option:opts[i].replace(/\s*\d+개$/,'').trim(),qty:Number(opts[i].match(/(\d+)개$/)[1])}))
   if(lines.reduce((n,x)=>n+x.qty,0)===o.qty)return lines
  }
- return [{product:o.product,option:o.option,size:o.size,qty:o.qty}]
+ return [{product:o.product,option:o.option,size:o.size,qty:o.qty,...(o.sku?{sku:o.sku}:{}),...(o.productId?{productId:o.productId}:{}),...(o.variantId?{variantId:o.variantId}:{})}]
 }
 export function maskedPhone(value){
  const digits=String(value||'').replace(/\D/g,'')
@@ -125,7 +125,7 @@ export function planDispatch(selected,orders,inventory){
  const used=new Set(orders.filter(o=>o.fulfillment).map(o=>o.carrier+':'+o.tracking))
  return selected.map(({order,carrier,tracking})=>{
   const parts=[],needed=new Map()
-  if(order.mode!==1||![0,1].includes(order.status)||order.fulfillment)throw Error('출고 대상이 아닙니다.')
+  if(order.mode!==1||![0,1].includes(order.status)||order.fulfillment||order.marketClaims?.some(c=>c.pending))throw Error('출고 대상이 아닙니다.')
   if(!+carrier||!tracking.trim())throw Error('택배사와 송장번호를 입력하세요.')
   const ref=carrier+':'+tracking.trim()
   if(used.has(ref))throw Error('이미 사용한 송장번호입니다.')
@@ -320,4 +320,50 @@ export function createLoginStore(primary,tab,device,callback=false){
    return true
   }
  }
+}
+
+// Match on the seller's channel, order number AND original shipment. Never create
+// a sale from a return-only response or guess which parcel belongs to the buyer.
+export function linkWingClaims(rows,existing,channel,cases,partial,connectionId){
+ const key=x=>JSON.stringify([x.orderNumber,x.num])
+ const recent=new Map(rows.map(r=>[key(r),r]))
+ const saved=new Map(existing.filter(o=>o.mode===1&&o.imported&&o.channel===channel&&
+  (!o.claimConnection||o.claimConnection===connectionId)).map(o=>[key(o),o]))
+ const bound=new Map(),unmatched=[]
+ for(const c of cases){
+  const k=key({orderNumber:c.orderNumber,num:c.box})
+  if(!recent.has(k)&&!saved.has(k)){unmatched.push(c);continue}
+  if(!recent.has(k)){
+   let source
+   try{source=JSON.parse(saved.get(k).snapshot)}catch{}
+   if(!source||key(source)!==k||source.channel!==channel){unmatched.push(c);continue}
+   recent.set(k,source)
+  }
+  if(!bound.has(k))bound.set(k,[])
+  bound.get(k).push(c)
+ }
+ const merged=[]
+ for(const [k,row] of recent){
+  const all=bound.get(k)||[]
+  const old=saved.get(k)
+  const ids=new Set(all.map(c=>[c.id,c.line,c.type==='exchange'].join(':')))
+  for(const prior of old?.marketClaims||[]){
+   if(ids.has([prior.id,prior.line,prior.type==='exchange'].join(':')))continue
+   // An omitted receipt isn't proof of rejection or a completed refund.
+   if(prior.pending)all.push({...prior,actions:[],stale:true})
+   else all.push(prior)
+  }
+  const marketClaims=all.map(c=>partial&&c.pending?{...c,actions:[],stale:true}:c)
+   .sort((a,b)=>Number(b.pending)-Number(a.pending)||String(b.requested).localeCompare(String(a.requested))||String(a.id).localeCompare(String(b.id)))
+  const baseStatus=row.baseStatus??row.status
+  const open=marketClaims.find(c=>c.pending)
+  const closed=marketClaims.find(c=>c.status!=null&&c.qty===row.qty)
+  merged.push({...row,baseStatus,marketClaims,status:open?.status??closed?.status??baseStatus})
+ }
+ return {rows:merged,unmatched}
+}
+export function lineCodes(line,channel,stock=[]){
+ const mapped=stock.find(s=>s.keys?.includes(variantKey(channel,line)))?.sku
+ const sku=line.sku||mapped
+ return [sku&&'품번 '+sku,line.productId&&'상품 ID '+line.productId,line.variantId&&'옵션 ID '+line.variantId].filter(Boolean)
 }

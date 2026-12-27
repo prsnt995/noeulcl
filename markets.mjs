@@ -1,4 +1,6 @@
 
+import {productCodes} from './lib/product-codes.mjs'
+import {wingJson} from './lib/wing-claims.mjs'
 import {sellerRequest} from './lib/market-transport.mjs'
 import {createHmac} from 'node:crypto'
 import {naver as fetchNaver} from './naver.mjs'
@@ -17,7 +19,7 @@ export function coupangRow(s){
  if(!s.shipmentBoxId||!s.orderItems?.length||states[s.status]==null)throw Error()
  const items=s.orderItems
  const phone=String(s.receiver?.safeNumber||s.receiver?.receiverNumber||'').trim()
- const lines=items.map(x=>({product:String(x.productName||x.vendorItemName||''),option:String(x.vendorItemName||''),qty:Number(x.shippingCount)}))
+ const lines=items.map(x=>({...productCodes(x.externalVendorSku,x.sellerProductId,x.vendorItemId),product:String(x.productName||x.vendorItemName||''),option:String(x.vendorItemName||''),qty:Number(x.shippingCount)}))
  if(lines.some(x=>!x.product||!Number.isSafeInteger(x.qty)||x.qty<1))throw Error()
  return {channel:1,items:lines,orderNumber:String(s.orderId||s.shipmentBoxId),...(/^[+0-9() -]{8,24}$/.test(phone)?{phone}:{}),num:String(s.shipmentBoxId),date:s.orderedAt.slice(0,10),product:items.map(x=>x.vendorItemName||x.productName).join(' / '),option:String(s.orderId),tracking:s.invoiceNumber||'',qty:items.reduce((n,x)=>n+Number(x.shippingCount),0),price:items.reduce((n,x)=>n+Number(x.orderPrice),0),person:s.orderer?.name||'쿠팡',status:states[s.status]}
 }
@@ -47,7 +49,7 @@ export async function coupang(credentials=env){
    response.status===400?'coupangQuery':'coupangRead'
   throw Object.assign(Error('HTTP '+response.status),{marketCode:reason})
  }
- const r=await response.json().catch(()=>null)
+ const r=await wingJson(response).catch(()=>null)
  if(!Array.isArray(r?.data)||(r.code!=null&&String(r.code)!=='200'))throw Error('coupangData')
  rows.push(...r.data.map(coupangRow))
  nextToken=r.nextToken
