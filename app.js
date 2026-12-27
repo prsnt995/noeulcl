@@ -1,12 +1,12 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
-import {salesSeries,withConnection,validQuery,connectionHealth} from './cloud.js'
+import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
 let prefs={}
 const channels=['네이버','쿠팡','에이블리','지그재그','개인 ID','노을 웹']
 const modes=['전체','판매 주문','개인 구매']
-const states=['신규 주문','배송 준비','배송 중','배송 완료','취소 요청','취소 완료','반품 요청','반품 완료','교환 요청','교환 완료','결제 대기','결제 확인 중','환불 대기','환불 완료','결제 만료']
+const states=['신규 주문','배송 준비','배송 중','배송 완료','취소 요청','취소 완료','반품 요청','반품 완료','교환 요청','교환 완료','결제 대기','결제 확인 중','환불 대기','환불 완료','결제 만료','출고 보류']
 const paths=[
 'M4 3h16v18H4z M8 8h8M8 12h8M8 16h5',
 'M3 6l9-4 9 4v12l-9 4-9-4z M3 6l9 5 9-5M12 11v11M8 4l9 5',
@@ -21,7 +21,7 @@ const paths=[
 const icon=i=>`<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${paths[i]}"/></svg>`
 const tones=['#e45736:#fff0e9','#ab7314:#fff5d9','#356bce:#eaf2ff','#16805f:#e5f7ef','#c94152:#ffebef','#8152bf:#f3ebff']
 const tone=i=>{let [a,b]=tones[i].split(':');return `color:${a};background:${b}`}
-const brand=i=>i>=6&&[0,1].includes(connection(i)?.provider)?brand(connection(i).provider):i>=6?'<b class="brand webBrand">W</b>':`<b class="brand" style="background:${['#02bf59','#3975e9','#fc4966','#21212a','#9380c7','#eb593c'][i]}">${['N','C','A','Z','P','노'][i]}</b>`
+const brand=i=>i>=6&&sellerChannels.includes(connection(i)?.provider)?brand(connection(i).provider):i>=6?'<b class="brand webBrand">W</b>':`<b class="brand" style="background:${['#02bf59','#3975e9','#fc4966','#21212a','#9380c7','#eb593c'][i]}">${['N','C','A','Z','P','노'][i]}</b>`
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const day=(ago=0)=>new Date(Date.now()+32400000-86400000*ago).toISOString().slice(0,10)
 const fmt=n=>Number(n).toLocaleString('ko-KR')
@@ -33,7 +33,7 @@ const demo=()=>Array.from({length:54},(_,i)=>({
  person:['김지우','모먼트','이수빈','박하은','오브제','윤서연'][i%6],price:[39000,42800,29000,56000,32000,38900][i%6],qty:1,status:[0,1,2,6,3,8,0,4,3,2,1,0,3,3,2,3,3,0,2,3,3,1,3,3][i%24],history:[]}))
 let area=cloud?'cloud':localStorage.area==='local'?'local':'demo',orders=[],mode=0,tab=-1,group=0,page=0,shown=[]
 const names=['전체 주문','신규 주문','배송 관리','처리 대기','취소 관리','반품 관리','교환 관리','환불 관리']
-const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12],[4,5,14],[6,7,12,13],[8,9],[4,5,6,7,12,13]]
+const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12,15],[4,5,14],[6,7,12,13],[8,9],[4,5,6,7,12,13]]
 const pageSize=50
 const dialog=$('dialog')
 function toast(s){$('output').textContent=s;$('output').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('output').hidden=true,3300)}
@@ -146,7 +146,7 @@ function render(){
  shown=all.filter(o=>(tab<0||o.channel===tab)&&(st<0||o.status===st)&&(!d||o.date>=day(d-1)&&o.date<=day())&&[o.num,o.orderNumber,o.product,o.person,phoneFor(o),o.tracking,o.option,o.size,o.alias,o.claim?.tracking,o.claim?.reason,o.claim?.replacement].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))
  page=Math.min(page,Math.max(0,Math.ceil(shown.length/pageSize)-1))
  $('#export').disabled=!shown.length
- $('#list').innerHTML=shown.slice(page*pageSize,page*pageSize+pageSize).map((o,i)=>`<tr data-id="${page*pageSize+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+((o.channel===0||connection(o.channel)?.provider===0)?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${esc(o.person)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4][o.status])}">${states[o.status]}</span>${claimOrigin(o)}</td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
+ $('#list').innerHTML=shown.slice(page*pageSize,page*pageSize+pageSize).map((o,i)=>`<tr data-id="${page*pageSize+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+(([0,3].includes(o.channel)||[0,3].includes(connection(o.channel)?.provider))?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${esc(o.person)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4,4][o.status])}">${states[o.status]}</span>${claimOrigin(o)}</td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
  $('footer').innerHTML=`총 ${shown.length}건 · 페이지당 50건<div class="actions"><button data-i="-1" ${page?'':'disabled'}>이전</button>${page+1} / ${Math.ceil(shown.length/pageSize)||1}<button data-i="1" ${(page+1)*pageSize>=shown.length?'disabled':''}>다음</button></div>`
 }
 bind('footer',i=>{page+=i;render()})
@@ -178,7 +178,7 @@ function edit(old,delivery=false){
   if($('#naverCheck'))$('#naverCheck').onclick=()=>naverCheck(old)
   if($('#makeLabel'))$('#makeLabel').onclick=()=>labelForm(old)
   for(const b of dialog.querySelectorAll('[data-claim]'))b.onclick=()=>claimForm(old,+b.dataset.claim)
-  if([4,5,6,7,8,9,12,13,14].includes(old.status)){
+  if([4,5,6,7,8,9,12,13,14,15].includes(old.status)){
    f.elements.status.disabled=true
   }else{
    for(const opt of [...f.elements.status.options])if([4,5,6,7,8,9,12,13].includes(+opt.value)&&+opt.value!==old.status)opt.remove()
@@ -284,10 +284,10 @@ $('#shops').onclick=()=>{
  </div>
  <div class="quickStores"><strong>판매처 바로 연결</strong>
  <div class="connectChoices">
- ${cloud&&location.protocol==='https:'?[0,1].map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
+ ${cloud&&location.protocol==='https:'?sellerChannels.map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
  </div></div>
  <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
- <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
+ <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5||i===3&&location.protocol==='https:'&&connection(i)?.token)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form></details>`)
  dialog.scrollTop=0
  for(const b of dialog.querySelectorAll("[data-fast]"))b.onclick=()=>{const i=Number(b.dataset.fast);sellerForm(i,!!connection(i)?.token)}
@@ -502,7 +502,7 @@ function claimOrigin(o){
 function storeClaims(o){
  const site=connection(o.channel)
  const provider=o.channel<6?o.channel:site?.provider
- const url=provider===0?'https://sell.smartstore.naver.com/':provider===1?'https://wing.coupang.com/':null
+ const url=provider===0?'https://sell.smartstore.naver.com/':provider===1?'https://wing.coupang.com/':provider===3?'https://partners.kakaostyle.com/':null
  const check=area==='cloud'&&provider===0&&o.imported&&o.mode===1&&site?.token&&site.connectionId
  let source
  try{source=JSON.parse(o.snapshot).status}catch{}
@@ -723,7 +723,7 @@ function registerSites(){
 const siteBusy=new Set(),syncQueue=new Set(),lastAttempt=new Map()
 let nextPull=0
 function activeChannels(){
- return [0,1,...connectedSites().map((_,i)=>i+6)].filter(i=>connection(i)?.token)
+ return [...sellerChannels,...connectedSites().map((_,i)=>i+6)].filter(i=>connection(i)?.token)
 }
 const checks=new Map()
 function healthKey(i){
@@ -750,10 +750,10 @@ function healthDetail(i){
 function paintHealth(){
  if(area!=='cloud'||location.protocol!=='https:')return
  const active=activeChannels()
- const channelsToShow=tab<0?[0,1,...connectedSites().flatMap((s,j)=>s.manual?[]:[j+6])]:[tab]
+ const channelsToShow=tab<0?[...sellerChannels,...connectedSites().flatMap((s,j)=>s.manual?[]:[j+6])]:[tab]
  const holder=$('#apiOverview')
  if(holder){
-  holder.hidden=tab>=0&&(![0,1].includes(tab)&&tab<6||connection(tab)?.manual)
+  holder.hidden=tab>=0&&(!sellerChannels.includes(tab)&&tab<6||connection(tab)?.manual)
   const ids=tab<0?[...new Set([...active,...channelsToShow])].slice(0,4):channelsToShow
   holder.innerHTML=ids.map(i=>'<button type="button">'+esc(channels[i])+' '+healthBadge(i)+'</button>').join('')+(channelsToShow.length>4?'<small>+'+(channelsToShow.length-4)+'</small>':'')
   holder.onclick=()=>$('#shops').click()
@@ -1091,19 +1091,19 @@ function connectionInfo(i){
  if(connection(i)?.manual)return '수동 등록'
  if(connection(i)?.token)return '계정에 저장됨 · API 자동 동기화'
  if(i===5)return orders.some(o=>o.channel===5&&o.imported)?'PC 연동 · 저장된 주문':'PC 확장 프로그램'
- if(i===0||i===1)return orders.some(o=>o.channel===i&&o.imported)?'API 미연결 · 기존 주문만 표시':'판매자 API 설정 필요'
+ if(sellerChannels.includes(i))return orders.some(o=>o.channel===i&&o.imported)?'API 미연결 · 기존 주문만 표시':'판매자 API 설정 필요'
  if(i>=6)return '연결 해제 · 저장된 주문'
  return '수동 등록'
 }
 function sellerPanel(){
  const panel=document.createElement('div')
  panel.className='sitePanel'
- panel.innerHTML='<strong>판매자 API</strong><p>네이버와 쿠팡의 최근 7일 주문을 조회합니다. 허용 IP 설정이 필요한 경우 판매자 계정에 노을의 고정 IP <b>3.39.30.14</b>를 등록하세요.</p>'+
- [0,1].map(i=>`<div class="webItem"><div>${brand(i)} <strong>${channels[i]}</strong><small role="status" id="webState${i}">${esc(connection(i)?.token?marketState[i]&&marketState[i]!=='설정 필요'?marketState[i]:connectionInfo(i):connectionInfo(i))}</small></div>
+ panel.innerHTML='<strong>판매자 API</strong><p>최근 7일간의 주문을 조회합니다. 네이버와 쿠팡에서 허용 IP 설정이 필요하면 노을의 고정 IP <b>3.39.30.14</b>를 등록하세요.</p>'+
+ sellerChannels.map(i=>`<div class="webItem"><div>${brand(i)} <strong>${channels[i]}</strong><small role="status" id="webState${i}">${esc(connection(i)?.token?marketState[i]&&marketState[i]!=='설정 필요'?marketState[i]:connectionInfo(i):connectionInfo(i))}</small></div>
  ${connection(i)?.token?`<button data-run="${i}">지금 확인</button><button data-off="${i}">해제</button>`:`<button data-link="${i}">${channels[i]} 연결</button>`}</div>`).join('')
  const add=document.createElement('div')
  add.className='storeActions'
- for(const i of [0,1]){
+ for(const i of sellerChannels){
   const b=document.createElement('button')
   b.textContent='＋ '+channels[i]+' 스토어 추가'
   b.onclick=()=>cloud?sellerForm(i,true):login()
@@ -1152,15 +1152,15 @@ async function saveConnection(form,target,value,previous){
 }
 function sellerForm(i,additional=false,existing){
  const previous=connectedSites()[existing]
- const naver=i===0
- open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 로그인 비밀번호는 입력하지 마세요. 인증 성공 후 내 계정에 암호화해 저장하고 주문을 가져옵니다.</p>
- <div class="wide notice">API 호출 허용 IP　<strong>3.39.30.14</strong><br>판매처에서 IP 제한을 사용하는 경우 위 주소를 추가하세요. 본인 스토어의 API 키만 입력해 주세요.</div>
+ const naver=i===0,zigzag=i===3
+ open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':zigzag?'카카오스타일 파트너센터에서 발급한 스토어의 키를 입력하세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 로그인 비밀번호는 입력하지 마세요. 인증 성공 후 내 계정에 암호화해 저장하고 주문을 가져옵니다.</p>
+ <div class="wide notice">${zigzag?'스토어 관리 → API 인증키 관리에서 권한을 확인하세요.<br>노을은 주문 조회만 합니다. 키에 상품·주문 변경 등 추가 권한이 있을 수 있습니다.':'API 호출 허용 IP　<strong>3.39.30.14</strong><br>판매처에서 IP 제한을 사용하는 경우 위 주소를 추가하세요. 본인 스토어의 API 키만 입력해 주세요.'}</div>
  <form id="sellerForm" autocomplete="off">
  ${additional?'<label class="wide">스토어 이름<input name="storeName" maxlength="32" required value="'+esc(previous?.name)+'" '+(previous?"readonly":"")+' placeholder="예: 본점 / 2호점"></label>':""}
- ${naver?'':'<label class="wide">Vendor ID<input name="vendor" maxlength="50" required></label>'}
+ ${naver||zigzag?'':'<label class="wide">Vendor ID<input name="vendor" maxlength="50" required></label>'}
  <label class="wide">${naver?'애플리케이션 ID':'Access Key'}<input name="key" type="password" required autocomplete="new-password" maxlength="150"></label>
  <label class="wide">${naver?'애플리케이션 시크릿':'Secret Key'}<input name="secret" type="password" autocomplete="new-password" required maxlength="256"></label>
- <div class="wide notice">${naver?'네이버 커머스API':'쿠팡 OPEN API'}에서 최근 7일간 주문을 조회합니다. 연결 시 인증 정보는 암호화하여 저장합니다. 주문번호, 상품, 옵션, 수량, 금액, 이름, 제공된 연락처와 배송 정보가 내 계정에 저장됩니다. 연결 시 취소 및 환불 요청은 전송하지 않습니다. 로그아웃해도 연결이 유지됩니다.</div>
+ <div class="wide notice">${naver?'네이버 커머스API':zigzag?'지그재그 Open API':'쿠팡 OPEN API'}에서 최근 7일간 주문을 조회합니다. 연결 시 인증 정보는 암호화하여 저장합니다. ${zigzag?'주문번호, 상품, 옵션, 수량, 금액, 상태와 운송장 번호가 저장됩니다. 수령인 이름, 전화번호, 주소는 가져오지 않습니다.':'주문번호, 상품, 옵션, 수량, 금액, 이름, 제공된 연락처와 배송 정보가 내 계정에 저장됩니다.'} 연결 시 취소 및 환불 요청은 전송하지 않습니다. 로그아웃해도 연결이 유지됩니다.</div>
  <div class="wide" id="sellerResult" role="status"></div>
  <button id="sellerBack" type="button">채널 관리</button><button class="primary" id="sellerTest">인증 · 계정에 저장</button>
  <button class="wide primary" type="button" id="sellerSave" disabled hidden>저장 다시 시도</button></form>`)

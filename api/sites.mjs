@@ -1,4 +1,5 @@
-import {isNoeulProduction} from '../scope.mjs'
+import {zigzag,zigzagEndpoint} from '../lib/zigzag.mjs'
+import {isNoeulProduction,sellerChannels} from '../scope.mjs'
 import {config,download,normalize,suggestMapping,seal,unseal,requireOK,fieldPaths} from '../lib/sites.mjs'
 import {naver,coupang} from '../markets.mjs'
 import {inspectNaver} from '../naver.mjs'
@@ -6,6 +7,10 @@ function settings(body,channel){
  if(channel>=6)return config(body)
  const {key,secret,vendor}=body
  requireOK(typeof key==='string'&&/^[a-zA-Z0-9_-]{3,150}$/.test(key)&&typeof secret==='string')
+ if(channel===3){
+  requireOK(/^[!-~]{5,256}$/.test(secret))
+  return {endpoint:zigzagEndpoint,key,secret}
+ }
  if(channel===0){
   requireOK(/^\$2[aby]\$(0[4-9]|1[0-2])\$[./A-Za-z0-9]{22}$/.test(secret))
   return {endpoint:'https://api.commerce.naver.com/',key,secret}
@@ -46,7 +51,7 @@ export default async function handler(req,res){
   action=body.action
   requireOK(['test','sync','inspectNaver','cancelNaver'].includes(action))
   channel=body.channel??6
-  requireOK(Number.isSafeInteger(channel)&&([0,1].includes(channel)||channel>=6))
+  requireOK(Number.isSafeInteger(channel)&&(sellerChannels.includes(channel)||channel>=6))
   provider=channel
   owner=channel<6?user.id+':seller:'+channel:user.id
   if(action==='test')site=settings(body,channel)
@@ -61,7 +66,7 @@ export default async function handler(req,res){
    if(channel>=6)requireOK(Array.isArray(row.settings.websites)&&channel-6<row.settings.websites.length)
    const entry=channel<6?row.settings.sellers[channel]:row.settings.websites[channel-6]
    if(channel>=6&&entry.provider!=null){
-    requireOK(entry.provider===0||entry.provider===1)
+    requireOK(sellerChannels.includes(entry.provider))
     provider=entry.provider
     owner=user.id+':seller:'+provider
    }
@@ -101,8 +106,13 @@ export default async function handler(req,res){
  try{
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
+  else if(provider===3)data=await zigzag(site)
   else data=await download(site)
  }catch(err){
+  if(provider===3){
+   if(err.message==='remoteLimit')return fail(429,'remoteLimit')
+   return fail(422,['zigzagQuery','zigzagAuth','zigzagData'].includes(err.message)?err.message:'connection')
+  }
   if(provider===0&&err.safeStatus){
    if(err.safeStatus.includes('GW.IP_NOT_ALLOWED')){
     return fail(422,'naverIp')

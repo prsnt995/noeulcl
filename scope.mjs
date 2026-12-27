@@ -1,3 +1,4 @@
+export const sellerChannels=Object.freeze([0,1,3])
 export function connectionHealth(saved,state={},now=Date.now()){
  if(!saved)return ['off','미연결']
  if(state.phase==='busy')return ['wait','확인 중']
@@ -8,7 +9,7 @@ export function connectionHealth(saved,state={},now=Date.now()){
 }
 
 export function withConnection(prefs,target,entry,previous){
- if(!entry?.token||!entry.connectionId||!Number.isSafeInteger(target)||![0,1].includes(target)&&target<6)throw Error('Invalid connection')
+ if(!entry?.token||!entry.connectionId||!Number.isSafeInteger(target)||!sellerChannels.includes(target)&&target<6)throw Error('Invalid connection')
  const sites={...prefs.sites,[target]:true}
  if(target<6){
   if(prefs.sellers?.[target]?.token)throw Error('Already connected')
