@@ -4,6 +4,7 @@ const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
 let prefs={}
+const hostedChannels=[...sellerChannels,5]
 const channels=['네이버','쿠팡','에이블리','지그재그','개인 ID','노을 웹']
 const modes=['전체','판매 주문','개인 구매']
 const states=['신규 주문','배송 준비','배송 중','배송 완료','취소 요청','취소 완료','반품 요청','반품 완료','교환 요청','교환 완료','결제 대기','결제 확인 중','환불 대기','환불 완료','결제 만료','출고 보류']
@@ -284,13 +285,13 @@ $('#shops').onclick=()=>{
  </div>
  <div class="quickStores"><strong>판매처 바로 연결</strong>
  <div class="connectChoices">
- ${cloud&&location.protocol==='https:'?sellerChannels.map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
+ ${cloud&&location.protocol==='https:'?hostedChannels.map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
  </div></div>
  <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
  <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5||i===3&&location.protocol==='https:'&&connection(i)?.token)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form></details>`)
  dialog.scrollTop=0
- for(const b of dialog.querySelectorAll("[data-fast]"))b.onclick=()=>{const i=Number(b.dataset.fast);sellerForm(i,!!connection(i)?.token)}
+ for(const b of dialog.querySelectorAll("[data-fast]"))b.onclick=()=>{const i=Number(b.dataset.fast);i===5?noeulWebForm():sellerForm(i,!!connection(i)?.token)}
  if(location.protocol==='https:')sellerPanel()
  sitePanel()
  paintHealth()
@@ -416,7 +417,7 @@ async function connectWeb(){
  pair.disabled=!connected
  if(!connected&&$('#installWeb')){$('#installWeb').open=true;updateWebStatus('Chrome 확장 프로그램 필요')}
 }
-let syncBusy=false,marketState=['설정 필요','설정 필요','','','','로그인 필요']
+let syncBusy=false,marketState=['설정 필요','설정 필요','','','',location.protocol==='https:'?'설정 필요':'로그인 필요']
 async function refreshMarkets(path,credentials){
  if(syncBusy||!user||area!=='cloud'||dialog.querySelector('#backOrder')?.disabled&&dialog.open)return
  if(location.protocol==='https:'&&path!=='/custom'){
@@ -723,7 +724,7 @@ function registerSites(){
 const siteBusy=new Set(),syncQueue=new Set(),lastAttempt=new Map()
 let nextPull=0
 function activeChannels(){
- return [...sellerChannels,...connectedSites().map((_,i)=>i+6)].filter(i=>connection(i)?.token)
+ return [...hostedChannels,...connectedSites().map((_,i)=>i+6)].filter(i=>connection(i)?.token)
 }
 const checks=new Map()
 function healthKey(i){
@@ -750,10 +751,10 @@ function healthDetail(i){
 function paintHealth(){
  if(area!=='cloud'||location.protocol!=='https:')return
  const active=activeChannels()
- const channelsToShow=tab<0?[...sellerChannels,...connectedSites().flatMap((s,j)=>s.manual?[]:[j+6])]:[tab]
+ const channelsToShow=tab<0?[...hostedChannels,...connectedSites().flatMap((s,j)=>s.manual?[]:[j+6])]:[tab]
  const holder=$('#apiOverview')
  if(holder){
-  holder.hidden=tab>=0&&(!sellerChannels.includes(tab)&&tab<6||connection(tab)?.manual)
+  holder.hidden=tab>=0&&(!hostedChannels.includes(tab)&&tab<6||connection(tab)?.manual)
   const ids=tab<0?[...new Set([...active,...channelsToShow])].slice(0,4):channelsToShow
   holder.innerHTML=ids.map(i=>'<button type="button">'+esc(channels[i])+' '+healthBadge(i)+'</button>').join('')+(channelsToShow.length>4?'<small>+'+(channelsToShow.length-4)+'</small>':'')
   holder.onclick=()=>$('#shops').click()
@@ -1090,16 +1091,73 @@ function connection(channel){
 function connectionInfo(i){
  if(connection(i)?.manual)return '수동 등록'
  if(connection(i)?.token)return '계정에 저장됨 · API 자동 동기화'
+ if(i===5&&location.protocol==='https:')return orders.some(o=>o.channel===5&&o.imported)?'API 미연결 · 기존 주문 보관':'관리자 승인 필요'
  if(i===5)return orders.some(o=>o.channel===5&&o.imported)?'PC 연동 · 저장된 주문':'PC 확장 프로그램'
  if(sellerChannels.includes(i))return orders.some(o=>o.channel===i&&o.imported)?'API 미연결 · 기존 주문만 표시':'판매자 API 설정 필요'
  if(i>=6)return '연결 해제 · 저장된 주문'
  return '수동 등록'
 }
+function noeulWebForm(){
+ if(!cloud||!user)return login()
+ if(connection(5)?.token)return $('#shops').click()
+ const owner=user.id,slot='noeul:web:pending:'+owner
+ open('노을 웹 연결',`<p class="connectIntro">www.noeul.me 관리자에서 승인하면 현재 계정에 웹사이트 주문을 가져옵니다. 관리자 비밀번호를 이곳에 입력하지 마세요.</p>
+ <form id="noeulForm">
+ <div class="wide notice">연결할 계정　<strong>${esc(user.email)}</strong><br>주문번호, 수령인 이름, 연락처, 상품과 옵션, 수량, 금액, 상태와 송장 정보를 저장합니다. 결제나 주문을 변경할 수 없습니다.</div>
+ <div class="wide"><a href="https://www.noeul.me/admin" target="_blank" rel="noopener noreferrer">쇼핑몰 관리자 로그인 ↗</a></div>
+ <div id="noeulInfo" class="wide" role="status" aria-live="polite"></div>
+ <button type="button" id="noeulStart" class="wide primary">연결 요청 만들기</button>
+ <a id="noeulApprove" class="wide" hidden target="_blank" rel="noopener noreferrer">노을 관리자에서 승인하기 ↗</a>
+ <button type="button" id="noeulBack">채널 관리</button>
+ <button type="submit" class="primary" id="noeulConfirm" disabled>승인 확인 후 연결</button>
+ <small class="wide">승인 링크는 15분간 유효합니다. 연결 후 90일 동안 대시보드가 활성화되면 약 5분마다 확인합니다. 관리자의 환경 설정에서 언제든 권한을 해제할 수 있습니다.</small>
+ </form>`)
+ const form=$('#noeulForm'),start=$('#noeulStart'),approve=$('#noeulApprove'),check=$('#noeulConfirm'),info=$('#noeulInfo')
+ let pending
+ const current=()=>form.isConnected&&dialog.open&&user?.id===owner
+ const show=()=>{
+  if(!pending?.token||!pending?.ticket)return
+  const expired=pending.expires<=Date.now()
+  approve.hidden=expired
+  if(!expired)approve.href='https://www.noeul.me/admin/settings#noeulcl='+encodeURIComponent(pending.ticket)
+  check.disabled=false
+  start.hidden=!expired
+  info.textContent=expired?'이미 승인했다면 승인 확인을 누르세요. 아직 승인하지 않았다면 요청을 다시 만드세요.':'관리자에서 계정을 확인하고 허용한 뒤 여기에서 승인 확인을 누르세요.'
+ }
+ try{pending=JSON.parse(sessionStorage.getItem(slot));show()}catch{}
+ $('#noeulBack').onclick=()=>$('#shops').click()
+ start.onclick=async()=>{
+  start.disabled=true
+  try{
+   const invite=await websiteApi({action:'startNoeul',channel:5})
+   if(!current())return
+   pending=invite
+   try{sessionStorage.setItem(slot,JSON.stringify(invite))}catch{}
+   show()
+  }catch(e){info.textContent=e.message}
+  finally{start.disabled=false}
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(!pending?.token||check.disabled||!current())return
+  check.disabled=start.disabled=true
+  info.textContent='관리자 승인 및 주문 확인 중…'
+  try{
+   const result=await websiteApi({action:'test',channel:5,token:pending.token})
+   if(!current())return
+   if(result.host!=='www.noeul.me'||!result.token)throw Error('승인 확인 실패')
+   await saveConnection(form,5,{host:result.host,token:result.token,connectionId:crypto.randomUUID(),savedAt:new Date().toISOString()})
+   try{sessionStorage.removeItem(slot)}catch{}
+  }catch(err){show();info.textContent=err.message}
+  finally{check.disabled=start.disabled=false}
+ }
+}
+
 function sellerPanel(){
  const panel=document.createElement('div')
  panel.className='sitePanel'
- panel.innerHTML='<strong>판매자 API</strong><p>최근 7일간의 주문을 조회합니다. 네이버와 쿠팡에서 허용 IP 설정이 필요하면 노을의 고정 IP <b>3.39.30.14</b>를 등록하세요.</p>'+
- sellerChannels.map(i=>`<div class="webItem"><div>${brand(i)} <strong>${channels[i]}</strong><small role="status" id="webState${i}">${esc(connection(i)?.token?marketState[i]&&marketState[i]!=='설정 필요'?marketState[i]:connectionInfo(i):connectionInfo(i))}</small></div>
+ panel.innerHTML='<strong>판매자 API</strong><p>마켓 주문은 최근 7일, 노을 웹은 자사몰 주문만 조회합니다. 네이버와 쿠팡에서 허용 IP 설정이 필요하면 노을의 고정 IP <b>3.39.30.14</b>를 등록하세요.</p>'+
+ hostedChannels.map(i=>`<div class="webItem"><div>${brand(i)} <strong>${channels[i]}</strong><small role="status" id="webState${i}">${esc(connection(i)?.token?marketState[i]&&marketState[i]!=='설정 필요'?marketState[i]:connectionInfo(i):connectionInfo(i))}</small></div>
  ${connection(i)?.token?`<button data-run="${i}">지금 확인</button><button data-off="${i}">해제</button>`:`<button data-link="${i}">${channels[i]} 연결</button>`}</div>`).join('')
  const add=document.createElement('div')
  add.className='storeActions'
@@ -1117,12 +1175,12 @@ function sellerPanel(){
   if(add.contains(b))return
   const i=Number(b.dataset.link??b.dataset.run??b.dataset.off)
   if(!cloud)return login()
-  if(b.dataset.link!=null)return sellerForm(i)
+  if(b.dataset.link!=null)return i===5?noeulWebForm():sellerForm(i)
   if(b.dataset.off!=null&&(siteBusy.size||syncBusy))return toast('동기화 후 다시 시도하세요.')
   b.disabled=true
   try{
    if(b.dataset.run!=null){await syncSite(i);return}
-   if(!confirm(channels[i]+' API 인증 정보를 삭제할까요? 기존 주문은 유지됩니다.'))return
+   if(!confirm(channels[i]+' API 인증 정보를 삭제할까요? 기존 주문은 유지됩니다.'+(i===5?' 재연결 전 노을 관리자 환경 설정에서도 권한을 해제하세요.':'')))return
    await updatePrefs(p=>({...p,sellers:{...p.sellers,[i]:null}}))
    marketState[i]='설정 필요'
    render();$('#shops').click()

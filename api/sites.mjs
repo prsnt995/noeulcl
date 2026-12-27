@@ -1,9 +1,11 @@
+import {startNoeul,noeulSettings,noeulOrders} from '../lib/noeul.mjs'
 import {zigzag,zigzagEndpoint} from '../lib/zigzag.mjs'
 import {isNoeulProduction,sellerChannels} from '../scope.mjs'
 import {config,download,normalize,suggestMapping,seal,unseal,requireOK,fieldPaths} from '../lib/sites.mjs'
 import {naver,coupang} from '../markets.mjs'
 import {inspectNaver} from '../naver.mjs'
 function settings(body,channel){
+ if(channel===5)return noeulSettings(body)
  if(channel>=6)return config(body)
  const {key,secret,vendor}=body
  requireOK(typeof key==='string'&&/^[a-zA-Z0-9_-]{3,150}$/.test(key)&&typeof secret==='string')
@@ -49,12 +51,16 @@ export default async function handler(req,res){
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
   action=body.action
-  requireOK(['test','sync','inspectNaver','cancelNaver'].includes(action))
+  requireOK(['test','sync','startNoeul','inspectNaver','cancelNaver'].includes(action))
   channel=body.channel??6
-  requireOK(Number.isSafeInteger(channel)&&(sellerChannels.includes(channel)||channel>=6))
+  requireOK(Number.isSafeInteger(channel)&&(sellerChannels.includes(channel)||channel===5||channel>=6))
   provider=channel
   owner=channel<6?user.id+':seller:'+channel:user.id
-  if(action==='test')site=settings(body,channel)
+  if(action==='startNoeul'){
+   requireOK(channel===5)
+   return res.status(200).json(startNoeul(user,key))
+  }
+  if(action==='test')site=settings(channel===5?unseal(body.token,owner,key):body,channel)
   else{
    requireOK(body.channel===channel)
    const pref=new URL('/rest/v1/order_preferences',url)
@@ -107,8 +113,13 @@ export default async function handler(req,res){
   if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
   else if(provider===3)data=await zigzag(site)
+  else if(provider===5)data=await noeulOrders(site)
   else data=await download(site)
  }catch(err){
+  if(provider===5){
+   if(err.message==='remoteLimit')return fail(429,'remoteLimit')
+   return fail(422,err.message==='noeulDenied'?'noeulDenied':'noeulRead')
+  }
   if(provider===3){
    if(err.message==='remoteLimit')return fail(429,'remoteLimit')
    return fail(422,['zigzagQuery','zigzagAuth','zigzagData'].includes(err.message)?err.message:'connection')
