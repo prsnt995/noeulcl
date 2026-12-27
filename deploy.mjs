@@ -1,3 +1,4 @@
+import {workerIdentity} from './lib/worker-identity.mjs'
 import {verifyMarketRoutes} from './lib/market-transport.mjs'
 import {gatewayIdentity} from './lib/identity.mjs'
 import {rm,mkdir,copyFile,readFile,writeFile} from 'node:fs/promises'
@@ -12,10 +13,11 @@ if(process.env.VERCEL_ENV==='production') {
  // Check both live TLS handshakes without sending a seller key or querying orders.
  if(!await verifyMarketRoutes())throw Error('Market egress check failed. Keeping the previous deployment.')
  await writeFile('dist/market-health.json',JSON.stringify({connected:true,checkedAt:new Date().toISOString()}))
+ await writeFile('dist/scheduler-verifier.txt',workerIdentity(process.env.SITE_ENCRYPTION_KEY).verifier+'\n')
  const pub=gatewayIdentity(process.env.SITE_ENCRYPTION_KEY).publicKey
  await writeFile('dist/market-verifier.txt',pub+'\n')
 }
-else for(const name of ['market-verifier.txt','market-health.json'])await rm('dist/'+name,{force:true})
+else for(const name of ['market-verifier.txt','market-health.json','scheduler-verifier.txt'])await rm('dist/'+name,{force:true})
 // The hosted version requires sign-in. Keep offline builds independent.
 const dashboard=await readFile('index.html','utf8')
 const content=dashboard.match(/<body class="desk">([\s\S]*?)<script type="module" src="\/app.js">/)[1]

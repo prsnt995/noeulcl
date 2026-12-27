@@ -1,4 +1,4 @@
-import {linkWingClaims,lineCodes,suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,storeOverview,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {billing,profitReport,costKey,alertCandidates,linkWingClaims,lineCodes,suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,storeOverview,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergeImport,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
@@ -85,11 +85,13 @@ let salesRange=7
 function drawSales(base,source){
  const panel=$('#salesPanel')
  panel.hidden=group!==0||mode===2
+ $('#earnings').hidden=panel.hidden
  if(panel.hidden)return
  const data=salesSeries(base,day(),salesRange)
  const peak=Math.max(...data.map(d=>d.value))
  const sum=data.reduce((n,d)=>n+d.value,0)
  const count=data.reduce((n,d)=>n+d.count,0)
+ drawProfit(base,data,source)
  $('#salesTotal').textContent=fmt(sum)+'원 · '+fmt(count)+'건'
  $('#salesSource').textContent=source+' · '+data[0].date+' ~ '+data.at(-1).date
  for(const btn of panel.querySelectorAll('[data-range]')){
@@ -141,6 +143,7 @@ function render(){
  $('#connections').onclick=()=>$('#shops').click()
  if(tab!==selected){tab=selected;page=0}
  paintHealth()
+ paintTools()
  $('#add').disabled=!available.length
  $('#add').title=available.length?'':'채널 관리에서 먼저 사이트를 추가하세요'
  const inGroup=(o,i)=>groups[i].includes(o.status)||(i===7&&(o.refundedAmount>0||o.marketClaims?.some(c=>c.refunded!=null)||o.claimAttempts?.some(a=>a.decision==='refund')))||(o.marketClaims||[]).some(c=>groups[i].includes(c.status))
@@ -474,32 +477,8 @@ async function refreshMarkets(path,credentials){
  if(path==='/naver/disconnect'&&i===0&&result.status==='연결 해제')await setSite(i,false)
  for(const row of result.rows||[]){
  const old=orders.find(x=>x.mode===1&&x.channel===row.channel&&x.num===row.num)
- if(old&&!old.imported)continue
- const snapshot=JSON.stringify(row)
- if(old?.snapshot===snapshot)continue
- const n={id:crypto.randomUUID(),memo:'',url:'',carrier:'0',tracking:'',alias:prefs['id'+i]||'',...old,...row,mode:1,imported:true,snapshot}
- n.status=mergedStatus(old,row.status)
- if(row.marketClaims){
-  if(row.marketClaims.some(c=>c.pending)||old?.marketClaims?.some(c=>c.pending)&&!old.claim?.pending)n.status=row.status
- }
- if(row.claimConnection&&old?.claimConnection&&row.claimConnection!==old.claimConnection){
-  delete n.claimAttempts
-  if(!row.marketClaims)delete n.marketClaims
- }
- if(row.claimConnection&&!row.items){
-  for(const field of ['sku','productId','variantId'])if(!row[field])delete n[field]
- }
- if(old?.fulfillment){
-  if(!row.tracking){n.tracking=old.tracking;n.carrier=old.carrier}
-  if(old.status===2&&[0,1].includes(row.status))n.status=2
-  if(row.tracking&&row.tracking===old.tracking&&[2,3].includes(row.status))n.fulfillment={...old.fulfillment,sent:true}
- }
- if(!row.carrier||row.carrier==='0')n.carrier=old?.carrier||'0'
- if(!row.marketClaims&&old?.claimConnection===row.claimConnection&&old?.marketClaims?.some(c=>c.pending)){
-  n.marketClaims=old.marketClaims.map(c=>({...c,actions:[],stale:true}))
-  n.status=old.status
- }
- if(old?.tracking&&!row.tracking)n.tracking=old.tracking
+ const n=mergeImport(old,row,prefs['id'+i]||'')
+ if(!n)continue
  n.history=[new Date().toLocaleString('ko-KR')+' · '+channels[i]+' 동기화 · '+states[n.status],...(old?.history||[])]
  await saveCloud(n,old)
  count++
@@ -529,14 +508,17 @@ authenticate().then(load).then(()=>{
     return syncSite(queued).catch(()=>{})
    }
    if(dialog.open&&!dialog.querySelector('#webState1,#deviceNote'))return
-   const ready=activeChannels().filter(i=>i!==1||wingRetryDue(connection(i),lastAttempt.get(i),now))
+   const ready=activeChannels().filter(i=>!jobFresh(jobFor(i))&&(i!==1||wingRetryDue(connection(i),lastAttempt.get(i),now)))
    const batch=nextSyncBatch(ready,lastAttempt,now,i=>i<6?i:connection(i)?.provider)
    if(!batch.length)return
    nextPull=now+6000*batch.length
    await Promise.allSettled(batch.map(index=>syncSite(index,true)))
   }
   const resume=()=>pollSites()
-  pollSites(true)
+  checkServer().then(()=>pollSites(true))
+  const monitor=()=>{if((!document.hidden||bellSettings().start)&&navigator.onLine!==false)checkServer()}
+  setInterval(monitor,30000)
+  document.addEventListener('visibilitychange',monitor)
   document.addEventListener('visibilitychange',resume)
   dialog.addEventListener('close',resume)
   window.addEventListener('online',resume)
@@ -897,6 +879,8 @@ function syncState(i){
 }
 function healthBadge(i){
  const state=syncState(i)
+ const job=jobFor(i)
+ if(jobFresh(job)&&!['busy','queued','failed'].includes(state.phase))return job.state==='partial'?'<span class="apiHealth wait">일부 확인 필요</span>':'<span class="apiHealth ok">서버 연결 정상</span>'
  if(i===1&&connection(i)?.awaitingWing&&!['busy','queued','ok'].includes(state.phase))return '<span class="apiHealth wait">인증 대기</span>'
  const [color,text]=connectionHealth(!!connection(i)?.token,state)
  return '<span class="apiHealth '+color+'">'+text+'</span>'
@@ -1687,5 +1671,197 @@ function operations(view='pack'){
  for(const f of work.querySelectorAll('form'))f.onsubmit=e=>{
   e.preventDefault();const o=returns[f.dataset.pick],pickup=Object.fromEntries(new FormData(f))
   commit([{...o,pickup}],'회수 기록')
+ }
+}
+
+function drawProfit(base,data,source){
+ const start=data[0].date+(salesRange===12?'-01':'')
+ const report=profitReport(base,prefs.profit,start,day())
+ const total=$('#netSales')
+ total.textContent=report.count?fmt(report.profit)+'원':'—'
+ total.classList.toggle('loss',report.profit<0)
+ $('#netBreakdown').textContent=report.count
+  ?'정산액 '+fmt(report.net)+'원 − 원가 '+fmt(report.cost)+'원 · '+fmt(report.count)+'건 계산 (실정산 '+report.actual+'건)'+(report.missing?' · 미입력 '+report.missing+'건 제외':'')
+  :report.missing?'원가 또는 정산 정보가 없는 '+report.missing+'건은 계산에서 제외됩니다.':'선택 기간에 계산할 판매 주문이 없습니다.'
+ $('#costOpen').onclick=()=>costEditor(report,source,start)
+}
+function costEditor(report,source,start){
+ const amounts=prefs.profit||{}
+ const units=new Map(),stores=new Set()
+ for(const {o,lines} of report.entries){
+  stores.add(o.channel)
+  for(const x of lines)units.set(costKey(o.channel,x),[o.channel,x])
+ }
+ const input=(group,k,v,label,percent=false,negative=false)=>'<label>'+esc(label)+'<input data-field="'+group+'" data-key="'+esc(k)+'" type="number" inputmode="decimal" min="'+(negative?'-999999999':'0')+'" max="'+(percent?100:999999999)+'" step="'+(percent?'0.01':'1')+'" placeholder="미입력" value="'+esc(v)+'"></label>'
+ const defaults=[...stores].map(i=>{
+  const saved=amounts.stores?.[i]||{}
+  return '<div class="moneyRow"><strong>'+esc(channels[i])+'</strong>'+input('bps',i,saved.bps!=null?saved.bps/100:'','수수료 (%)',true)+input('shipping',i,saved.shipping,'배송비 (원)')+'</div>'
+ }).join('')
+ const prices=[...units].map(([k,[channel,x]])=>'<div class="moneyRow"><div><small>'+esc(channels[channel])+' · '+esc(x.sku||x.productId||'')+'</small><strong>'+esc(x.product)+'</strong><small>'+esc([x.option,x.size].filter(Boolean).join(' '))+'</small></div>'+input('units',k,amounts.units?.[k],'개당 원가 (원)')+'</div>').join('')
+ const paid=report.entries.map(({o,review,profit})=>'<div class="moneyRow"><div><small>'+esc(channels[o.channel])+' · '+esc(o.num)+'</small><strong>'+esc(o.product)+'</strong><small>'+(profit!=null?'이익 '+fmt(profit)+'원':review?'클레임 확인 후 실정산액 입력':'계산 대기')+'</small></div>'+input('settled',o.id,amounts.settled?.[o.id],'실정산액 (원)',false,true)+'</div>').join('')
+ open('원가 · 정산 입력','<p>'+esc(source)+' · '+start+' ~ '+day()+'</p><p>예상 이익 = 결제액 − 확인된 환불액 − 수수료 − 배송비 − 상품 원가. 세금과 기타 경비는 별도입니다. 빈칸은 미입력이며, 비용이 없으면 0을 입력하세요.</p>'+
+  (prices?'<form id="costForm"><details open><summary>채널별 비용</summary><p>수수료는 원 단위로 반올림하며 배송비는 주문 행마다 한 번씩 계산합니다. 채널별 비용과 상품 원가를 바꾸면 이전 주문도 다시 계산합니다.</p>'+defaults+'</details><details open><summary>상품 원가 · '+units.size+'개 옵션</summary>'+prices+'</details><details><summary>주문별 실정산액 · '+report.entries.length+'건</summary><p>수수료와 배송비, 환불이 모두 반영된 금액을 입력하면 채널별 비용 대신 이 금액에서 원가만 뺍니다. 묶음 배송은 각 주문에 나누어 입력하세요.</p>'+paid+'</details><div class="moneySave"><span role="alert"></span><button class="primary">저장하고 계산</button></div></form>':'<p>매출 기간이나 판매 채널을 변경해 주세요.</p>'))
+ dialog.classList.add('ops')
+ const form=$('#costForm')
+ if(!form)return
+ form.oninvalid=e=>{e.target.closest('details').open=true}
+ form.addEventListener('invalid',form.oninvalid,true)
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const fields=[...form.querySelectorAll('input')].map(el=>[el.dataset.field,el.dataset.key,el.value])
+  form.querySelector('button').disabled=true
+  try{
+   await updatePrefs(previous=>{
+    const profit=structuredClone(previous.profit||{stores:{},units:{},settled:{}})
+    for(const [group,key,value] of fields){
+     const shared=group==='shipping'||group==='bps'
+     const target=shared?(profit.stores[key]??={}):profit[group]
+     const name=shared?group:key
+     if(value==='')delete target[name]
+     else target[name]=group==='bps'?Math.round(+value*100):Number(value)
+    }
+    return {...previous,profit}
+   })
+   if(form.isConnected)dialog.close()
+   render();toast('원가와 정산액을 저장했습니다.')
+  }catch{form.querySelector('[role=alert]').textContent='저장 실패 · 새로고침 후 확인하세요.';form.querySelector('button').disabled=false}
+ }
+}
+
+let schedule=null,checkingSchedule=false,refreshAfter='',loadedAfter='',bellAudio
+const jobLabels={waiting:'대기',queued:'수집 대기',running:'수집 중',ok:'정상',partial:'일부 확인 필요',read:'판매처 조회 실패',save:'저장 실패',timeout:'시간 초과'}
+function jobFor(i){
+ return schedule?.enabled&&schedule.shops.find(j=>j.channel===i&&j.connection===connection(i)?.connectionId)
+}
+function jobFresh(j){
+ return j?.success&&Date.now()-Date.parse(j.success)<420000&&!['read','save','timeout'].includes(j.state)
+}
+function shortKst(date){
+ return date?new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'첫 수집 대기'
+}
+function paintTools(){
+ if(!cloud||!user||location.protocol!=='https:')return
+ $('#autoTools').hidden=false
+ const jobs=schedule?.shops||[]
+ const fresh=jobs.filter(jobFresh)
+ const last=jobs.map(j=>j.success).filter(Boolean).sort().at(-1)
+ const count=jobs.filter(j=>['read','save','timeout','partial'].includes(j.state)).length
+ $('#scheduleOpen').textContent=schedule?.enabled?'24시간 수집 중':'자동 수집 설정'
+ $('#scheduleOpen').classList.toggle('on',!!schedule?.enabled)
+ $('#scheduleState').textContent=!schedule?'서버 설정 확인 중':schedule.error?'서버 상태 확인 필요 · 화면 자동 수집 유지':
+  schedule.enabled?(jobs.length?('최근 성공 '+fresh.length+'/'+jobs.length+'곳 · '+shortKst(last)+(count?' · 확인 필요 '+count+'곳':'')):'수집 가능한 스토어 없음'):'화면이 열려 있을 때 자동 수집'
+ const device=bellSettings()
+ $('#soundOpen').textContent=device.start?'새 주문 알림 켜짐':'새 주문 알림 설정'
+ $('#soundOpen').classList.toggle('on',!!device.start)
+ if(device.start)checkAlerts().catch(()=>{})
+ else $('#newPaid').hidden=true
+}
+async function checkServer(requested=null){
+ if(checkingSchedule&&requested===null)return
+ const serial=++checkServer.serial
+ checkingSchedule=true
+ try{
+  const status=await billing('cl_schedule',{requested})
+  if(serial!==checkServer.serial)return
+  schedule=status
+  if(status.enabled){
+   refreshAfter=status.shops.map(j=>[j.channel,j.success]).join('|')
+   if(refreshAfter&&loadedAfter!==refreshAfter&&!dialog.open&&!siteBusy.size&&!syncBusy){
+    const marker=refreshAfter
+    const rows=await loadCloud()
+    if(serial===checkServer.serial&&!dialog.open&&!siteBusy.size&&!syncBusy){
+     const current=new Map(orders.map(o=>[o.id,o]))
+     for(const row of rows)if(!current.has(row.id)||row.version>current.get(row.id).version)current.set(row.id,row)
+     orders=[...current.values()]
+     loadedAfter=marker
+     render()
+    }
+   }
+  }else loadedAfter=''
+ }catch{
+  if(serial===checkServer.serial)schedule={error:true,shops:[]}
+ }finally{
+  if(serial===checkServer.serial){checkingSchedule=false;paintTools();paintHealth()}
+ }
+}
+checkServer.serial=0
+$('#scheduleOpen').onclick=async()=>{
+ const rows=(schedule?.shops||[]).map(j=>'<div class="moneyRow"><strong>'+esc(channels[j.channel])+'</strong><span>'+esc(jobLabels[j.state])+'</span><small>'+esc(shortKst(j.success))+'</small></div>').join('')
+ open('24시간 주문 자동 수집','<p>노을CL을 닫거나 로그아웃해도 이 계정에 연결한 네이버, 쿠팡, 지그재그, 노을 웹의 주문과 지원되는 클레임을 서버에서 읽고 저장합니다. 새로 연결한 해당 판매처도 포함됩니다.</p><p>스토어별 약 5분 간격이며 요청 한도와 대기 건수에 따라 지연될 수 있습니다. 주문 변경, 환불, 재고 전송은 실행하지 않습니다. 다른 사이트는 화면에서 수집합니다.</p>'+
+  (rows?'<p>최근 성공 시간 · 한국 시간</p>'+rows:'')+
+  '<div class="moneySave"><span role="status"></span><button id="scheduleToggle" class="primary">'+(schedule?.error?'상태 다시 확인':schedule?.enabled?'서버 수집 끄기':'이 계정에서 켜기')+'</button></div>')
+ const btn=$('#scheduleToggle')
+ btn.onclick=async()=>{
+  btn.disabled=true
+  const enable=schedule?.error?null:!schedule?.enabled
+  await checkServer(enable)
+  if(!btn.isConnected)return
+  if(schedule?.error){btn.previousElementSibling.textContent='상태를 확인하지 못했습니다.';btn.textContent='다시 확인';btn.disabled=false;return}
+  dialog.close();toast(schedule.enabled?'서버 자동 수집이 켜졌습니다.':'서버 자동 수집이 꺼졌습니다.')
+ }
+}
+function bellKey(){return 'noeul:notify:'+user.id}
+function bellSettings(){
+ try{return JSON.parse(localStorage.getItem(bellKey()))||{}}catch{return {}}
+}
+async function bellTone(){
+ const Audio=window.AudioContext||window.webkitAudioContext
+ if(!Audio)return false
+ if(!bellAudio)bellAudio=new Audio()
+ if(bellAudio.state!=='running')await bellAudio.resume()
+ const ctx=bellAudio,osc=ctx.createOscillator(),gain=ctx.createGain()
+ osc.frequency.value=830
+ const now=ctx.currentTime
+ gain.gain.setValueAtTime(0.0001,now)
+ gain.gain.exponentialRampToValueAtTime(0.13,now+.012)
+ gain.gain.exponentialRampToValueAtTime(0.0001,now+.32)
+ osc.connect(gain).connect(ctx.destination)
+ osc.start(now);osc.stop(now+.34)
+ return true
+}
+function deviceLock(fn){
+ return navigator.locks?navigator.locks.request(bellKey(),fn):Promise.resolve().then(fn)
+}
+async function checkAlerts(){
+ await deviceLock(()=>{
+  const device=bellSettings()
+  if(!device.start)return
+  const seen=device.seen||[]
+  const recent=alertCandidates(orders,device.start,seen)
+  if(!recent.length)return
+  const ids=[...seen,...recent.map(o=>o.id)]
+  // Keep the timestamp and ids only. No recipient, item or payment data on this device.
+  const active=new Set(orders.filter(o=>[0,1].includes(o.status)).map(o=>o.id))
+  device.seen=ids.filter(id=>active.has(id))
+  localStorage.setItem(bellKey(),JSON.stringify(device))
+  const msg='새 판매 주문 '+recent.length+'건'
+  const show=$('#newPaid')
+  show.hidden=false;show.textContent=msg+' 보기'
+  show.onclick=()=>{show.hidden=true;mode=1;tab=-1;go(0);$('#period').value='0'}
+  toast(msg)
+  bellTone().catch(()=>{})
+  if(device.desktop&&window.Notification?.permission==='granted'){
+   try{new Notification('노을CL',{body:msg,tag:'noeul-paid'})}catch{}
+  }
+ })
+}
+$('#soundOpen').onclick=()=>{
+ const device=bellSettings()
+ open('새 주문 알림','<p>이 기기에서 노을CL 탭이 열려 있을 때 새 결제 주문을 소리와 화면으로 알립니다. 탭을 닫은 동안 수집된 신규 주문은 다시 열 때 확인합니다. 브라우저에서 소리를 차단하면 소리 테스트를 눌러 주세요.</p>'+
+ '<label><input type="checkbox" id="desktopNotify" '+(device.desktop?'checked':'')+'> 브라우저 알림도 받기 · 주문 건수만 표시</label><p id="bellStatus" role="status"></p><div class="moneySave"><button id="testTone">소리 테스트</button>'+(device.start?'<button id="stopTone">끄기</button>':'')+'<button class="primary" id="startTone">'+(device.start?'설정 저장':'알림 켜기')+'</button></div>')
+ $('#testTone').onclick=()=>bellTone().then(ok=>{if($('#bellStatus'))$('#bellStatus').textContent=ok?'테스트 소리를 재생했습니다.':'소리를 지원하지 않는 브라우저입니다.'}).catch(()=>toast('소리 재생 권한을 확인하세요.'))
+ if($('#stopTone'))$('#stopTone').onclick=()=>{localStorage.removeItem(bellKey());dialog.close();paintTools()}
+ $('#startTone').onclick=async()=>{
+  const desktop=$('#desktopNotify').checked
+  const btn=$('#startTone')
+  btn.disabled=true
+  bellTone().catch(()=>{})
+  try{
+   const allowed=desktop&&window.Notification&&await Notification.requestPermission()==='granted'
+   await deviceLock(()=>localStorage.setItem(bellKey(),JSON.stringify({start:Date.now(),seen:[],...bellSettings(),desktop:!!allowed})))
+   if(btn.isConnected)dialog.close()
+   paintTools()
+   toast(desktop&&!allowed?'브라우저 알림 권한 없음 · 소리와 화면 알림만 켭니다.':'새 주문 알림을 켰습니다.')
+  }catch{btn.disabled=false;toast('기기 알림 설정을 확인해 주세요.')}
  }
 }

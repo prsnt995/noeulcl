@@ -367,3 +367,82 @@ export function lineCodes(line,channel,stock=[]){
  const sku=line.sku||mapped
  return [sku&&'품번 '+sku,line.productId&&'상품 ID '+line.productId,line.variantId&&'옵션 ID '+line.variantId].filter(Boolean)
 }
+
+// Shared by interactive and scheduled imports. Preserve local decisions and dispatch history.
+export function mergeImport(old,row,alias=''){
+ if(old&&!old.imported)return null
+ const snapshot=JSON.stringify(row)
+ if(old?.snapshot===snapshot)return null
+ const n={id:crypto.randomUUID(),memo:'',url:'',carrier:'0',tracking:'',alias,...old,...row,mode:1,imported:true,snapshot}
+ n.status=mergedStatus(old,row.status)
+ if(!row.remainingNet)delete n.remainingNet
+ if(row.marketClaims){
+  if(row.marketClaims.some(c=>c.pending)||old?.marketClaims?.some(c=>c.pending)&&!old.claim?.pending)n.status=row.status
+ }
+ if(row.claimConnection&&old?.claimConnection&&row.claimConnection!==old.claimConnection){
+  delete n.claimAttempts
+  if(!row.marketClaims)delete n.marketClaims
+ }
+ if(row.claimConnection&&!row.items){
+  for(const field of ['sku','productId','variantId'])if(!row[field])delete n[field]
+ }
+ if(old?.fulfillment){
+  if(!row.tracking){n.tracking=old.tracking;n.carrier=old.carrier}
+  if(old.status===2&&[0,1].includes(row.status))n.status=2
+  if(row.tracking&&row.tracking===old.tracking&&[2,3].includes(row.status))n.fulfillment={...old.fulfillment,sent:true}
+ }
+ if(!row.carrier||row.carrier==='0')n.carrier=old?.carrier||'0'
+ if(!row.marketClaims&&old?.claimConnection===row.claimConnection&&old?.marketClaims?.some(c=>c.pending)){
+  n.marketClaims=old.marketClaims.map(c=>({...c,actions:[],stale:true}))
+  n.status=old.status
+ }
+ if(old?.tracking&&!row.tracking)n.tracking=old.tracking
+ if([0,1].includes(n.status)&&(!old||[10,11].includes(old.status))&&!old?.alertAt)n.alertAt=Date.now()
+ return n
+}
+
+export function costKey(channel,line){
+ // Include the store and the option to keep different sellers' costs separate.
+ return JSON.stringify([channel,line.sku||'',line.productId||'',line.variantId||'',variantKey(channel,line)])
+}
+export function profitReport(records,settings={},start='',end='9999-12-31'){
+ const report={sales:0,cost:0,fees:0,shipping:0,net:0,profit:0,count:0,missing:0,actual:0,entries:[]}
+ const won=n=>Number.isSafeInteger(n)&&n>=0
+ for(const o of records){
+  if(o.mode!==1||![0,1,2,3,8,9].includes(o.status)||!o.date||o.date<start||o.date>end)continue
+  const rate=settings.stores?.[o.channel]||{}
+  const actual=settings.settled?.[o.id]
+  const manual=Number.isSafeInteger(actual)
+  const lines=orderLines(o)
+  let cost=0,complete=lines.length>0
+  for(const x of lines){
+   const amount=settings.units?.[costKey(o.channel,x)]
+   if(!won(amount)||!won(x.qty)||!x.qty)complete=false
+   else cost+=amount*x.qty
+  }
+  const refund=o.refundedAmount??0
+  const sales=won(o.price)&&won(refund)&&refund<=o.price?o.price-refund:null
+  // Request totals can span several items. Never deduct a shared refund per item.
+  const review=o.status>=8||o.marketClaims?.some(c=>c.pending||!o.remainingNet&&(c.refunded>0||[5,7,13].includes(c.status)))
+  const estimate=won(sales)&&!review&&won(rate.bps)&&rate.bps<=10000&&won(rate.shipping)
+  const fees=estimate?Math.round(sales*rate.bps/10000):0
+  const net=manual?actual:estimate?sales-fees-rate.shipping:null
+  const profit=complete&&Number.isSafeInteger(net)&&Number.isSafeInteger(net-cost)?net-cost:null
+  report.entries.push({o,lines,manual,net,profit,review})
+  if(profit===null){report.missing++;continue}
+  report.count++
+  report.net+=net
+  report.profit+=profit
+  report.cost+=cost
+  if(manual)report.actual++
+  else{report.sales+=sales;report.fees+=fees;report.shipping+=rate.shipping}
+ }
+ return report
+}
+
+export function alertCandidates(list,enabledAt,seen=[]){
+ if(!Number.isFinite(enabledAt)||enabledAt<=0)return []
+ const known=new Set(seen)
+ return list.filter(o=>o.imported&&o.mode===1&&[0,1].includes(o.status)&&!o.fulfillment&&
+  !o.marketClaims?.some(c=>c.pending)&&o.alertAt>=enabledAt&&!known.has(o.id)&&known.add(o.id))
+}

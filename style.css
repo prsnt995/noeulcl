@@ -313,3 +313,37 @@ dialog .reviewAck input{width:18px;height:18px;flex:none;margin:0}
 #decisionError{color:#a52c19}#feedWarnings{overflow-wrap:anywhere}
 #feedWarnings summary{cursor:pointer}#feedWarnings p{margin:6px 0}
 td .claimSummary{max-width:165px;white-space:normal;word-break:break-word;color:#395677}
+
+#autoTools:not([hidden]),#earnings:not([hidden]),.moneySave,.moneyRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#autoTools{margin:0 0 14px;font-size:12px;color:#596579}
+#autoTools button,#earnings button,.moneySave button{height:32px;padding-inline:12px;font-size:13px}
+#autoTools button.on{color:#126448;border-color:#b5dfd0;background:#eefaf5}
+#autoTools .on::before{content:"";display:inline-block;width:7px;height:7px;background:#179468;border-radius:50%}
+#autoTools #newPaid{background:#fff0e9;color:#a73417}
+#newPaid[hidden]{display:none}
+#soundOpen{margin-left:auto}
+#earnings{background:white;border:1px solid var(--line);border-radius:14px;padding:10px 16px;margin:0 0 14px}
+#earnings>div{display:flex;align-items:center;gap:10px}
+#earnings small{font-weight:650;font-size:13px}
+#earnings strong{font-variant-numeric:tabular-nums;color:#10694b;font-size:18px}
+#earnings strong.loss{color:#b02e35}
+#netBreakdown{flex:1;color:#596579;font-size:12px;line-height:1.6}
+#costForm{display:block;margin-top:12px}
+#costForm details{margin:10px 0;padding:13px;border:1px solid var(--line);border-radius:12px}
+#costForm summary{cursor:pointer;font-weight:650}
+.moneyRow{border-top:1px solid var(--line);padding:10px 0;margin-top:8px;overflow-wrap:anywhere}
+.moneyRow>:first-child{flex:1;min-width:90px}
+.moneyRow label{max-width:150px;flex:0 1 135px}
+.moneyRow label input{height:34px;padding:0 9px}
+.moneyRow small,.moneyRow strong{display:block;line-height:1.6}
+.moneyRow small{font-size:12px;color:#596579}
+.moneySave{position:sticky;bottom:0;background:white;padding:12px 0;justify-content:flex-end}
+.moneySave [role=alert]{color:#b02e35}
+#desktopNotify{width:16px;height:16px;vertical-align:middle}
+@media(max-width:650px){
+ #autoTools,#earnings{gap:8px}
+ #scheduleState,#netBreakdown{order:3;flex:1 0 100%}
+ #earnings button{margin-left:auto}
+ .moneyRow>:first-child{flex-basis:100%}
+ .moneyRow label{flex:1}
+}
