@@ -116,6 +116,20 @@ export default async function handler(req,res){
   else if(provider===5)data=await noeulOrders(site)
   else data=await download(site)
  }catch(err){
+  if(provider===1){
+   const reason=err.marketCode
+   if(reason==='remoteLimit')return fail(429,reason)
+   // A newly issued Wing key can be visible before order access is available.
+   // Offer an encrypted draft only to an opted-in new client. Never return rows
+   // or a successful test count for a rejected request.
+   const pending=['coupangAuth','coupangIp','coupangDenied'].includes(reason)
+   if(pending&&action==='test'&&channel===1&&req.body.offerPending===true&&
+    /^A[0-9]{6,12}$/.test(site.vendor)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(site.key)&&site.secret.length===40){
+    return res.status(200).json({pending:true,reason,host:new URL(site.endpoint).hostname,token:seal(site,owner,key)})
+   }
+   if(pending||['coupangQuery','coupangSignature'].includes(reason))return fail(422,reason)
+   return fail(422,err.message==='coupangData'?'coupangData':'coupangRead')
+  }
   if(provider===5){
    if(err.message==='remoteLimit')return fail(429,'remoteLimit')
    return fail(422,err.message==='noeulDenied'?'noeulDenied':'noeulRead')

@@ -86,6 +86,15 @@ export async function readMarkets(path="/sync",credentials){
  return res.json()
 }
 
+const coupangMessages={
+ coupangIp:'쿠팡에서 IP를 허용하지 않았습니다 (403). Wing에 3.39.30.14가 등록되어 있는지 확인하세요.',
+ coupangAuth:'쿠팡 키 인증 실패 (401). 신규 키는 권한 반영에 24시간 이상 걸릴 수 있습니다. 업체코드와 키를 확인하세요.',
+ coupangDenied:'쿠팡 주문 접근 거절 (403). 권한, 허용 IP, 판매자 상태를 확인하세요. 최초 발급 시 권한 반영에 24시간 이상 걸릴 수 있습니다.',
+ coupangSignature:'쿠팡 서명 확인 실패 (401). 키 쌍과 서버 시간을 확인하세요.',
+ coupangQuery:'쿠팡 주문 조회 요청이 거절되었습니다 (400). 업체코드와 조회 조건을 확인하세요.',
+ coupangRead:'쿠팡 주문 조회에 실패했습니다. 잠시 후 다시 확인하세요.',
+ coupangData:'쿠팡 주문 응답을 확인하지 못했습니다. 주문은 반영되지 않았습니다.'
+}
 export async function websiteApi(body){
  if(!user||!cloud||!isNoeulProduction(location.origin))throw Error('로그인 후 운영 사이트에서 이용하세요.')
  const {data}=await client.auth.getSession()
@@ -93,6 +102,13 @@ export async function websiteApi(body){
  const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',
  headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)})
  const result=await response.json().catch(()=>({}))
+ if(body.channel===1||body.action==='sync'){
+  if(!response.ok&&Object.hasOwn(coupangMessages,result.error))throw Error(coupangMessages[result.error])
+  if(result.pending===true){
+   if(!response.ok||body.action!=='test'||body.channel!==1||!body.offerPending||!result.token||!Object.hasOwn(coupangMessages,result.reason))throw Error('쿠팡 인증 결과를 확인하세요.')
+   return {...result,message:coupangMessages[result.reason]}
+  }
+ }
  if(!response.ok)throw Error(({notFound:'주문 API 경로를 찾을 수 없습니다 (404).',notJson:'주문 목록을 JSON으로 반환하는 GET 주소인지 확인하세요.',redirect:'이동 전 주소입니다. 최종 HTTPS 주문 API 주소를 입력하세요.',remoteLimit:'판매처 요청 한도 초과 · 잠시 후 다시 시도하세요.',subscription:'이용권을 확인해주세요.',login:'다시 로그인하세요.',naverIp:'네이버가 서버 IP를 차단했습니다 (GW.IP_NOT_ALLOWED). 커머스API센터에서 API 호출 허용 IP에 3.39.30.14를 등록하세요.',naverAuth:'네이버 인증 실패 · 애플리케이션 ID와 시크릿, 앱 상태를 확인하세요.',naverOrders:'네이버 인증 성공 · 주문 조회 실패. 주문 권한과 응답을 확인하세요.',zigzagAuth:'지그재그 인증 실패 · 키와 주문 조회 권한을 확인하세요.',zigzagQuery:'지그재그 주문 조회 실패 · 주문 조회 권한과 입력한 키를 확인하세요.',zigzagData:'지그재그 주문 데이터가 변경되었거나 처리할 수 없는 형식입니다. 다시 확인하세요.',noeulDenied:'노을 웹 관리자 승인이 필요하거나 연결이 만료되었습니다.',noeulRead:'노을 웹 주문 조회에 실패했습니다. 잠시 후 다시 확인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',siteAuth:'인증 실패 · 키 종류와 주문 조회 권한을 확인하세요. 로그인 비밀번호는 사용할 수 없습니다.',connection:'주문 API에 연결할 수 없습니다. 홈페이지 주소가 아닌 HTTPS 주문 조회 주소인지 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
  return result
 }

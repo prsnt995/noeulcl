@@ -145,6 +145,13 @@ export function planDispatch(selected,orders,inventory){
  })
 }
 
+// The check button always remains available. Limit unattended Wing activation retries.
+export function wingRetryDue(entry,last,now){
+ if(!entry?.awaitingWing)return true
+ const since=Date.parse(entry.savedAt)
+ return now>=since&&now-since<48*3600000&&now-Math.max(since,last??0)>=1800000
+}
+
 export function nextSyncChannel(indexes,lastAttempt,now){
  let oldest=Infinity,selected
  for(const i of indexes){

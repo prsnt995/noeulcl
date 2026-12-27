@@ -1,5 +1,5 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
-import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth} from './cloud.js'
+import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -472,7 +472,9 @@ authenticate().then(load).then(()=>{
    if(document.hidden||siteBusy.size||syncBusy||Date.now()<nextPull)return
    const queued=syncQueue.values().next().value
    if(dialog.open&&queued===undefined)return
-   const index=queued??nextSyncChannel(activeChannels(),lastAttempt,Date.now())
+   const now=Date.now()
+   const ready=activeChannels().filter(i=>i!==1||wingRetryDue(connection(i),lastAttempt.get(i),now))
+   const index=queued??nextSyncChannel(ready,lastAttempt,now)
    if(index!==undefined){
     syncQueue.delete(index)
     await syncSite(index).catch(()=>{})
@@ -740,13 +742,15 @@ function syncState(i){
  return {}
 }
 function healthBadge(i){
- const [color,text]=connectionHealth(!!connection(i)?.token,syncState(i))
+ const state=syncState(i)
+ if(i===1&&connection(i)?.awaitingWing&&!['busy','queued','ok'].includes(state.phase))return '<span class="apiHealth wait">인증 대기</span>'
+ const [color,text]=connectionHealth(!!connection(i)?.token,state)
  return '<span class="apiHealth '+color+'">'+text+'</span>'
 }
 function healthDetail(i){
  const s=syncState(i)
  const at=s.at?new Date(s.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):''
- return healthBadge(i)+' '+esc(!connection(i)?.token?connectionInfo(i):s.message||'계정에 암호화 저장됨')+(at?'<br>이 기기 마지막 성공 · '+at+' KST':'')
+ return healthBadge(i)+' '+esc(!connection(i)?.token?connectionInfo(i):s.message||(connection(i)?.awaitingWing?'키 암호화 저장 완료 · 주문 조회 미확인. 지금 확인을 눌러 재시도하세요.':'계정에 암호화 저장됨'))+(at?'<br>이 기기 마지막 성공 · '+at+' KST':'')
 }
 function paintHealth(){
  if(area!=='cloud'||location.protocol!=='https:')return
@@ -796,6 +800,12 @@ async function syncSite(channel){
   if(connection(channel)?.token!==item.token)return
   const count=await refreshMarkets('/custom',{channel,status:'저장 중',rows:rows.map(row=>({...row,channel}))})
   if(count===undefined)throw Error('잠시 후 다시 시도하세요.')
+  if(channel===1&&item.awaitingWing){
+   await updatePrefs(p=>{
+    if(p.sellers?.[1]?.token!==item.token)throw Error('쿠팡 연결이 변경되었습니다.')
+    return {...p,sellers:{...p.sellers,1:{...p.sellers[1],awaitingWing:false}}}
+   })
+  }
   update(rows.length+'건 확인 · '+count+'건 반영','ok')
   return count
  }catch(e){if(connection(channel)?.token===item.token)update(e.message,'failed');throw e}
@@ -1089,6 +1099,7 @@ function connection(channel){
  return channel<6?prefs.sellers?.[channel]:connectedSites()[channel-6]
 }
 function connectionInfo(i){
+ if(i===1&&connection(i)?.awaitingWing)return '키 암호화 저장 완료 · 인증 대기'
  if(connection(i)?.manual)return '수동 등록'
  if(connection(i)?.token)return '계정에 저장됨 · API 자동 동기화'
  if(i===5&&location.protocol==='https:')return orders.some(o=>o.channel===5&&o.imported)?'API 미연결 · 기존 주문 보관':'관리자 승인 필요'
@@ -1205,13 +1216,20 @@ async function saveConnection(form,target,value,previous){
  }
  render()
  if(form.isConnected&&dialog.open)$('#shops').click()
+ if(target===1&&value.awaitingWing){
+  lastAttempt.set(target,Date.now())
+  setHealth(target,'waiting','키 암호화 저장 완료 · 인증 대기. 대시보드에서 최대 48시간 동안 30분 간격으로 재확인합니다. 직접 확인도 가능합니다.')
+  toast('쿠팡 키 저장 완료 · 주문 조회 미확인')
+  return
+ }
  toast(channels[target]+' · 내 계정에 연결 저장 완료')
  await syncSite(target).catch(()=>toast('연결은 저장되었습니다. 채널 관리에서 동기화 상태를 확인하세요.'))
 }
 function sellerForm(i,additional=false,existing){
  const previous=connectedSites()[existing]
  const naver=i===0,zigzag=i===3
- open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':zigzag?'카카오스타일 파트너센터에서 발급한 스토어의 키를 입력하세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 로그인 비밀번호는 입력하지 마세요. 인증 성공 후 내 계정에 암호화해 저장하고 주문을 가져옵니다.</p>
+ const offerPending=i===1&&!additional&&!connection(1)?.token
+ open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':zigzag?'카카오스타일 파트너센터에서 발급한 스토어의 키를 입력하세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 로그인 비밀번호는 입력하지 마세요. 인증 성공 후 내 계정에 암호화해 저장하고 주문을 가져옵니다. ${offerPending?'쿠팡 신규 키는 인증 대기 상태로 별도 저장할 수 있습니다.':''}</p>
  <div class="wide notice">${zigzag?'스토어 관리 → API 인증키 관리에서 권한을 확인하세요.<br>노을은 주문 조회만 합니다. 키에 상품·주문 변경 등 추가 권한이 있을 수 있습니다.':'API 호출 허용 IP　<strong>3.39.30.14</strong><br>판매처에서 IP 제한을 사용하는 경우 위 주소를 추가하세요. 본인 스토어의 API 키만 입력해 주세요.'}</div>
  <form id="sellerForm" autocomplete="off">
  ${additional?'<label class="wide">스토어 이름<input name="storeName" maxlength="32" required value="'+esc(previous?.name)+'" '+(previous?"readonly":"")+' placeholder="예: 본점 / 2호점"></label>':""}
@@ -1225,7 +1243,7 @@ function sellerForm(i,additional=false,existing){
  const f=$('#sellerForm'),status=$('#sellerResult'),test=$('#sellerTest'),save=$('#sellerSave')
  let entry,seq=0
  $('#sellerBack').onclick=()=>$('#shops').click()
- f.oninput=()=>{entry=null;seq++;save.hidden=save.disabled=true;test.hidden=false;status.textContent=''}
+ f.oninput=()=>{entry=null;seq++;save.hidden=save.disabled=true;save.textContent='저장 다시 시도';test.hidden=false;status.textContent=''}
  f.onsubmit=async e=>{
   e.preventDefault()
   if(test.disabled||entry)return
@@ -1245,10 +1263,19 @@ function sellerForm(i,additional=false,existing){
   save.disabled=test.disabled=true
   status.textContent='판매자 주문 조회 중…'
   try{
-   const result=await websiteApi({action:'test',channel:i,...values})
+   const result=await websiteApi({action:'test',channel:i,...values,...(offerPending?{offerPending:true}:{})})
    if(seq!==rev||!f.isConnected||!dialog.open)return
    entry={host:result.host,token:result.token,connectionId:crypto.randomUUID(),savedAt:new Date().toISOString(),...(additional?{name,provider:i}:{})}
    f.elements.key.value=f.elements.secret.value=''
+   if(result.pending){
+    if(!offerPending){entry=null;throw Error('쿠팡 인증이 필요합니다.')}
+    entry.awaitingWing=true
+    status.textContent=result.message+'\n아직 연결되지 않았습니다. 신규 키가 맞으면 암호화 저장 후 대시보드를 열어 둔 동안 30분 간격으로 최대 48시간 재시도합니다. 이후에는 직접 확인하세요.'
+    save.textContent='인증 대기 · 키 암호화 저장'
+    save.hidden=save.disabled=false
+    test.hidden=true
+    return
+   }
    status.textContent='인증 성공 · 내 계정에 저장 중…'
    lock(false)
    save.disabled=false;test.hidden=true

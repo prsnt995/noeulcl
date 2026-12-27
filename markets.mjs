@@ -33,9 +33,20 @@ export async function coupang(credentials=env){
  const sig=createHmac('sha256',credentials.COUPANG_SECRET_KEY).update(date+'GET'+path+q).digest('hex')
  const Authorization='CEA algorithm=HmacSHA256, access-key='+credentials.COUPANG_ACCESS_KEY+', signed-date='+date+', signature='+sig
  const response=await sellerRequest('https://api-gateway.coupang.com'+path+'?'+q,{headers:{Authorization}})
- if(!response.ok)throw Error('HTTP '+response.status)
- const r=await response.json()
- if(!Array.isArray(r.data))throw Error()
+ if(!response.ok){
+  // Only forward fixed categories. Remote diagnostics may contain account details.
+  const detail=await response.json().catch(()=>null)
+  const message=typeof detail?.message==='string'?detail.message.slice(0,220):''
+  const reason=response.status===429?'remoteLimit':
+   response.status===403&&/not allowed ip|ip (?:is )?not allowed/i.test(message)?'coupangIp':
+   response.status===403?'coupangDenied':
+   response.status===401&&/signature|signed-date/i.test(message)?'coupangSignature':
+   response.status===401?'coupangAuth':
+   response.status===400?'coupangQuery':'coupangRead'
+  throw Object.assign(Error('HTTP '+response.status),{marketCode:reason})
+ }
+ const r=await response.json().catch(()=>null)
+ if(!Array.isArray(r?.data)||(r.code!=null&&String(r.code)!=='200'))throw Error('coupangData')
  rows.push(...r.data.map(coupangRow))
  nextToken=r.nextToken
  if(!nextToken)break
