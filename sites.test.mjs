@@ -211,3 +211,37 @@ test('connection health requires a recent successful sync in this session',()=>{
  assert.equal(status('ok',360000),'wait')
  assert.equal(status('ok',-1),'wait')
 })
+
+test('All four saved stores start on login without a manual channel selection',async()=>{
+ const {nextSyncBatch}=await import('./scope.mjs')
+ const ids=[0,1,3,5,6]
+ const now=1700000000000
+ const last=new Map()
+ const startup=nextSyncBatch(ids,last,now)
+ assert.deepEqual(startup,[0,1,3,5])
+ for(const i of startup)last.set(i,now)
+ assert.deepEqual(nextSyncBatch(ids,last,now),[6])
+ last.set(6,now+24000)
+ assert.deepEqual(nextSyncBatch(ids,last,now+299999),[])
+ assert.deepEqual(nextSyncBatch(ids,last,now+300000),startup)
+ assert.deepEqual(nextSyncBatch([3,5],new Map(),now),[3,5])
+ assert.deepEqual(nextSyncBatch([],new Map(),now),[])
+ assert.match(connectionHealth(true,{at:now-360000},now)[1],/자동/)
+ assert.equal(connectionHealth(true,{phase:'failed'},now)[0],'off')
+})
+
+test('Concurrent responses commit one at a time and one failure does not block another store',async()=>{
+ const {orderedWrites}=await import('./scope.mjs')
+ const commit=orderedWrites()
+ const log=[]
+ const tasks=[0,1,3,5].map(i=>commit(async()=>{
+  log.push('start'+i)
+  await Promise.resolve()
+  if(i===1)throw Error('seller unavailable')
+  log.push('end'+i)
+  return i
+ }))
+ const results=await Promise.allSettled(tasks)
+ assert.deepEqual(log,['start0','end0','start1','start3','end3','start5','end5'])
+ assert.deepEqual(results.map(r=>r.status),['fulfilled','rejected','fulfilled','fulfilled'])
+})

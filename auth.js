@@ -21,9 +21,9 @@ if(client)window.addEventListener('storage',event=>{
  }
 })
 export async function rememberLogin(){
- if(!user||!client||!isNoeulProduction(location.origin))throw Error('로그인 필요')
+ if(!user||!client||!isNoeulProduction(location.origin))throw Error('Login changed')
  const {data,error}=await client.auth.getUser()
- if(error||data.user?.id!==user.id)throw Error('다시 로그인해주세요.')
+ if(error||data.user?.id!==user.id)throw Error('Login check')
  workspaceStore.remember(user.id)
 }
 export let user=null

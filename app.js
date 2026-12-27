@@ -1,4 +1,4 @@
-import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
@@ -242,8 +242,14 @@ function profile(){
    await rememberLogin()
    note.textContent='이 기기에서 로그인 유지 중 · 로그아웃하면 해제됩니다.'
    rememberHere.remove()
-  }catch{
-   note.textContent='저장하지 못했습니다. 이 브라우저의 다른 로그인 또는 사이트 데이터 설정을 확인하세요.'
+  }catch(err){
+   note.textContent=({
+    'Login changed':'현재 탭의 계정을 다시 확인하려면 로그아웃 후 다시 로그인해 주세요.',
+    'Other login':'이 브라우저에 다른 로그인이 저장되어 있습니다. 기존 계정에서 로그아웃한 후 다시 시도하세요.',
+    'Login check':'현재 로그인 확인에 실패했습니다. 네트워크를 확인하고 다시 시도하세요.',
+    'Missing session':'이 기기에서 로그인 연장에 필요한 정보가 없습니다. 다시 로그인해 주세요.',
+    'Login storage unavailable':'이 기기의 사이트 데이터 저장이 허용되지 않았습니다.'
+   })[err.message]||'로그인 저장 실패 · 이 기기의 사이트 데이터 저장 공간을 확인해 주세요.'
    rememberHere.disabled=false
   }
  }
@@ -482,20 +488,28 @@ authenticate().then(load).then(()=>{
    admin.onclick=()=>location.assign('/admin')
    $('#profile').after(admin)
   }).catch(()=>{})
-  const pollSites=async()=>{
-   if(document.hidden||siteBusy.size||syncBusy||Date.now()<nextPull)return
-   const queued=syncQueue.values().next().value
-   if(dialog.open&&queued===undefined)return
+  const pollSites=async(firstLoad=false)=>{
    const now=Date.now()
-   const ready=activeChannels().filter(i=>i!==1||wingRetryDue(connection(i),lastAttempt.get(i),now))
-   const index=queued??nextSyncChannel(ready,lastAttempt,now)
-   if(index!==undefined){
-    syncQueue.delete(index)
-    await syncSite(index).catch(()=>{})
+   if((document.hidden&&!firstLoad)||siteBusy.size||syncBusy||now<nextPull||navigator.onLine===false)return
+   const queued=syncQueue.values().next().value
+   if(queued!==undefined){
+    syncQueue.delete(queued)
+    return syncSite(queued).catch(()=>{})
    }
+   if(dialog.open&&!dialog.querySelector('#webState1,#deviceNote'))return
+   const ready=activeChannels().filter(i=>i!==1||wingRetryDue(connection(i),lastAttempt.get(i),now))
+   const batch=nextSyncBatch(ready,lastAttempt,now)
+   if(!batch.length)return
+   nextPull=now+6000*batch.length
+   await Promise.allSettled(batch.map(index=>syncSite(index,true)))
   }
-  pollSites()
-  setInterval(pollSites,2000)
+  const resume=()=>pollSites()
+  pollSites(true)
+  document.addEventListener('visibilitychange',resume)
+  dialog.addEventListener('close',resume)
+  window.addEventListener('online',resume)
+  window.addEventListener('pageshow',resume)
+  setInterval(resume,2000)
   setInterval(paintHealth,30000)
   return
  }
@@ -764,7 +778,7 @@ function healthBadge(i){
 function healthDetail(i){
  const s=syncState(i)
  const at=s.at?new Date(s.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):''
- return healthBadge(i)+' '+esc(!connection(i)?.token?connectionInfo(i):s.message||(connection(i)?.awaitingWing?'키 암호화 저장 완료 · 주문 조회 미확인. 지금 확인을 눌러 재시도하세요.':'계정에 암호화 저장됨'))+(at?'<br>이 기기 마지막 성공 · '+at+' KST':'')
+ return healthBadge(i)+' '+esc(!connection(i)?.token?connectionInfo(i):s.message||(connection(i)?.awaitingWing?'키 암호화 저장 완료 · 주문 조회 미확인. 지금 확인을 눌러 재시도하세요.':'계정에 암호화 저장됨 · 자동 확인 예정'))+(at?'<br>이 기기 마지막 성공 · '+at+' KST':'')
 }
 function paintHealth(){
  if(area!=='cloud'||location.protocol!=='https:')return
@@ -796,13 +810,14 @@ function queueSync(index){
  marketState[index]='동기화 대기 중'
  setHealth(index,'queued',marketState[index])
 }
-async function syncSite(channel){
+const commitSync=orderedWrites()
+async function syncSite(channel,scheduled=false){
  const item=connection(channel)
  if(!item?.token||siteBusy.has(channel))return
- if(siteBusy.size||syncBusy||Date.now()<nextPull)return queueSync(channel)
+ if(!scheduled&&(siteBusy.size||syncBusy||Date.now()<nextPull))return queueSync(channel)
  syncQueue.delete(channel)
  lastAttempt.set(channel,Date.now())
- nextPull=Date.now()+6000
+ if(!scheduled)nextPull=Date.now()+6000
  siteBusy.add(channel)
  const update=(value,phase='busy')=>{
   marketState[channel]=value
@@ -812,7 +827,11 @@ async function syncSite(channel){
  try{
   const {rows}=await websiteApi({action:'sync',channel,connectionId:item.connectionId})
   if(connection(channel)?.token!==item.token)return
-  const count=await refreshMarkets('/custom',{channel,status:'저장 중',rows:rows.map(row=>({...row,channel}))})
+  const count=await commitSync(async()=>{
+   if(connection(channel)?.token!==item.token||syncBusy)return
+   return refreshMarkets('/custom',{channel,status:'저장 중',rows:rows.map(row=>({...row,channel}))})
+  })
+  if(connection(channel)?.token!==item.token)return
   if(count===undefined)throw Error('잠시 후 다시 시도하세요.')
   if(channel===1&&item.awaitingWing){
    await updatePrefs(p=>{
@@ -829,7 +848,7 @@ function sitePanel(){
  const box=document.createElement('div')
  box.className='sitePanel'
  box.innerHTML=`<div class="row"><strong>내 웹사이트 · 앱</strong></div>
- <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 대시보드를 열어 두면 5분 간격으로 순차 조회합니다. 연결 수에 따라 더 걸릴 수 있습니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
+ <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 로그인하면 저장된 채널을 자동으로 확인합니다. 대시보드가 보이는 동안 약 5분마다 주문을 불러옵니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
  connectedSites().map((s,j)=>s.manual?manualRow(s,j):`<div class="webItem"><div><strong>${esc(s.name)}</strong><small>${esc(s.host)}</small>
  <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'계정에 저장됨'):'연결 해제 · 기존 주문 보관'}</small></div>
  ${s.token?'<button data-pull="'+j+'">지금 확인</button><button data-stop="'+j+'">해제</button>':'<button data-renew="'+j+'">다시 연결</button>'}</div>`).join('')

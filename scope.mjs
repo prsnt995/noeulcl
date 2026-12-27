@@ -1,11 +1,11 @@
 export const sellerChannels=Object.freeze([0,1,3])
 export function connectionHealth(saved,state={},now=Date.now()){
  if(!saved)return ['off','미연결']
- if(state.phase==='busy')return ['wait','확인 중']
+ if(state.phase==='busy')return ['wait','자동 확인 중']
  if(state.phase==='queued')return ['wait','확인 대기']
  if(state.phase==='failed')return ['off','동기화 실패']
  if(state.phase==='ok'&&now>=state.at&&now-state.at<360000)return ['ok','연결 정상']
- return ['wait',state.at?'재확인 필요':'저장됨 · 확인 전']
+ return ['wait','자동 확인 대기']
 }
 
 export function withConnection(prefs,target,entry,previous){
@@ -152,6 +152,23 @@ export function wingRetryDue(entry,last,now){
  return now>=since&&now-since<48*3600000&&now-Math.max(since,last??0)>=1800000
 }
 
+// Primary sellers have independent read APIs. Group only due built-in stores,
+// leaving custom websites on the existing rate-limited, oldest-first schedule.
+export function nextSyncBatch(indexes,lastAttempt,now){
+ const first=nextSyncChannel(indexes,lastAttempt,now)
+ if(first===undefined)return []
+ const primary=i=>sellerChannels.includes(i)||i===5
+ if(!primary(first))return [first]
+ return [first,...indexes.filter(i=>i!==first&&primary(i)&&now-(lastAttempt.get(i)??-Infinity)>=300000)]
+}
+export function orderedWrites(){
+ let tail=Promise.resolve()
+ return run=>{
+  const result=tail.then(run)
+  tail=result.catch(()=>{})
+  return result
+ }
+}
 export function nextSyncChannel(indexes,lastAttempt,now){
  let oldest=Infinity,selected
  for(const i of indexes){
@@ -261,7 +278,8 @@ export function createLoginStore(primary,tab,device,callback=false){
    if(closed||!device||!id)throw Error('Login storage unavailable')
    if(keep)return
    const raw=tab.getItem(primary)
-   if(!raw||JSON.parse(raw)?.user?.id!==id||device.getItem(saved))throw Error('Login changed')
+   if(!raw||JSON.parse(raw)?.user?.id!==id)throw Error('Login changed')
+   if(device.getItem(saved))throw Error('Other login')
    const value=minimal(raw)
    device.setItem(saved,value)
    if(device.getItem(saved)!==value)throw Error('Login storage unavailable')
