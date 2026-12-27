@@ -1,5 +1,5 @@
 import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncChannel,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
-import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue} from './cloud.js'
+import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -231,8 +231,22 @@ function profile(){
  open('내 계정',`<p>${cloud?esc(user.email):area==='demo'?'체험 모드 · 예시 데이터':'내 기기 · 이 브라우저에만 저장됩니다.'}</p>
  <form><label class="wide">표시 이름<input name="name" value="${esc(prefs.name)}" maxlength="40" required></label>
  <button class="primary wide">프로필 저장</button></form>
+ ${cloud&&location.protocol==='https:'?'<section class="deviceLogin"><p id="deviceNote" role="status">'+(loginRemembered()?'이 기기에서 로그인 유지 중 · 로그아웃하면 해제됩니다.':'본인만 사용하는 기기에서만 로그인 상태를 유지하세요.')+'</p>'+(loginRemembered()?'':'<button type="button" id="rememberHere">이 기기에서 로그인 유지</button>')+'</section>':''}
  <button id="signin">${cloud?'로그아웃':'Google 로그인'}</button>
  ${cloud?'':'<button id="choose">저장 공간 선택</button>'}`)
+ const rememberHere=$('#rememberHere')
+ if(rememberHere)rememberHere.onclick=async()=>{
+  rememberHere.disabled=true
+  const note=$('#deviceNote')
+  try{
+   await rememberLogin()
+   note.textContent='이 기기에서 로그인 유지 중 · 로그아웃하면 해제됩니다.'
+   rememberHere.remove()
+  }catch{
+   note.textContent='저장하지 못했습니다. 이 브라우저의 다른 로그인 또는 사이트 데이터 설정을 확인하세요.'
+   rememberHere.disabled=false
+  }
+ }
  $('#signin').onclick=cloud?logout:login
  if(!cloud)$('#choose').onclick=$('#storage').onclick
  savePreferences()

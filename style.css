@@ -292,3 +292,5 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 .apiHealth.ok{color:#075d45;background:#d5f8e9}
 .apiHealth.off{color:#9b2727;background:#ffe7e7}
 .apiHealth.wait{color:#764600;background:#fff1cc}
+
+.deviceLogin{margin:16px 0;padding:12px 15px;border:1px solid #dfdbd6;border-radius:10px}.deviceLogin p{margin:0;font-size:13px;line-height:1.6}.deviceLogin button{margin-top:10px;width:100%}

@@ -1,4 +1,4 @@
-import {cloud,authenticate,signInWorkspace,registerWorkspace,billing} from './cloud.js'
+import {cloud,authenticate,signInWorkspace,registerWorkspace,billing,rememberLogin} from './cloud.js'
 
 const pricingPath=location.pathname==='/pricing'||location.pathname==='/pricing/'
 const adminPath=location.pathname==='/admin'||location.pathname==='/admin/'
@@ -9,6 +9,11 @@ const message=form.querySelector('output')
 const password=form.querySelector('#pw')
 const toggle=form.querySelector('.eye')
 const google=form.querySelector('.google')
+const remember=form.querySelector('#staySignedIn')
+function recordChoice(){
+ if(remember.checked)sessionStorage.setItem('clRememberLogin','yes')
+ else sessionStorage.removeItem('clRememberLogin')
+}
 if(adminLogin)form.querySelector('h1').textContent='NOEUL · ADMIN'
 function busy(value){
  for(const button of form.querySelectorAll('button'))button.disabled=value
@@ -22,8 +27,10 @@ async function submit(credentials){
  message.textContent=''
  try{
   if(adminLogin)sessionStorage.setItem('clAdminReturn','1')
+  recordChoice()
   await signInWorkspace(credentials)
  }catch{
+  sessionStorage.removeItem('clRememberLogin')
   message.textContent=credentials?'이메일과 비밀번호를 확인해주세요.':'Google 로그인에 실패했습니다. 다시 시도해주세요.'
   busy(false)
  }
@@ -52,11 +59,13 @@ form.onsubmit=async event=>{
  busy(true)
  message.textContent='인증 메일을 요청하고 있습니다.'
  try{
+  recordChoice()
   if(await registerWorkspace(email,password.value))return
   password.value=''
   changeMode(false)
   message.textContent='가입 인증 메일을 확인해 주세요. 이미 가입하셨다면 로그인해 주세요.'
  }catch(err){
+  sessionStorage.removeItem('clRememberLogin')
   message.textContent=err.message==='wait'?'잠시 후 다시 요청해 주세요.':'가입 요청에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.'
  }finally{busy(false)}
 }
@@ -79,10 +88,17 @@ async function openWorkspace(){
   await authenticate()
  }catch{
   sessionStorage.removeItem('noeulLogin')
+  sessionStorage.removeItem('clRememberLogin')
   history.replaceState(null,'','/')
   message.textContent=codeCallback?'인증 후 원래 창에서 이메일과 비밀번호로 로그인해 주세요.':'다시 로그인해주세요.'
   busy(false)
   return
+ }
+ if(sessionStorage.getItem('clRememberLogin')==='yes'){
+  sessionStorage.removeItem('clRememberLogin')
+  try{await rememberLogin()}catch{
+   window.alert('이 기기에 로그인을 저장하지 못했습니다. 현재 탭에서만 로그인됩니다.')
+  }
  }
  sessionStorage.noeulLogin='yes'
  sessionStorage.removeItem('clAdminReturn')

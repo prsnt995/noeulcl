@@ -1,9 +1,31 @@
 // server.mjs supplies public client settings in memory.
-const client=url&&key&&location.protocol!=='file:'?self.supabase.createClient(url,key,{
- auth:{flowType:'pkce',storage:sessionStorage,detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}
-}):null
 const callback=location.search.includes('code=')||location.search.includes('error=')
-export const cloud=Boolean(client&&(callback||sessionStorage.noeulLogin))
+const loginKey=url?'sb-'+new URL(url).hostname.split('.')[0]+'-auth-token':''
+function trustedStorage(){
+ try{
+  if(!isNoeulProduction(location.origin))return null
+  const storage=window.localStorage
+  storage.getItem(loginKey+'-noeul-device')
+  return storage
+ }catch{return null}
+}
+const workspaceStore=loginKey&&key&&location.protocol!=='file:'?createLoginStore(loginKey,sessionStorage,trustedStorage(),callback):null
+const client=workspaceStore?self.supabase.createClient(url,key,{
+ auth:{flowType:'pkce',storageKey:loginKey,storage:workspaceStore.storage,detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}
+}):null
+export function loginRemembered(){return Boolean(workspaceStore?.remembered())}
+export const cloud=Boolean(client&&(callback||sessionStorage.noeulLogin||loginRemembered()))
+if(client)window.addEventListener('storage',event=>{
+ if((event.key===workspaceStore.saved||event.key===null)&&event.newValue===null&&workspaceStore.clearAfterRemoteLogout()){
+  location.replace(location.origin+'/')
+ }
+})
+export async function rememberLogin(){
+ if(!user||!client||!isNoeulProduction(location.origin))throw Error('로그인 필요')
+ const {data,error}=await client.auth.getUser()
+ if(error||data.user?.id!==user.id)throw Error('다시 로그인해주세요.')
+ workspaceStore.remember(user.id)
+}
 export let user=null
 export async function authenticate(){
  if(!cloud)return
@@ -48,7 +70,7 @@ export async function preferences(value){
  return data?.settings
 }
 export async function logout(){
- try{await readMarkets('/naver/disconnect').catch(()=>{});await client.auth.signOut({scope:'local'})}finally{sessionStorage.removeItem('noeulLogin');location.replace(location.origin+'/')}
+ try{await readMarkets('/naver/disconnect').catch(()=>{});await client.auth.signOut({scope:'local'})}finally{workspaceStore.end();location.replace(location.origin+'/')}
 }
 export function login(){
  const d=document.querySelector('dialog')

@@ -19,6 +19,9 @@ input,button{font:inherit;color:inherit;border:1px solid #d9d5cd;border-radius:6
 input:focus{outline:1.5px solid #975038}input::placeholder{color:#89847e}
 button{cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
 #register{border:0;background:transparent;color:#893e23;height:auto;margin:18px auto 0;font-size:14px}#register:hover{text-decoration:underline}#register[hidden]{display:none}button:hover{border-color:#42362f}
+.keep{display:flex;align-items:center;gap:8px;margin:17px 0 5px;cursor:pointer}
+.keep input{margin:0;width:17px;height:17px;accent-color:#914628}
+.sharedHint{font-size:12px;color:#74675e;margin:0 0 0 25px;text-align:left}
 .primary{background:#26221f;color:white;margin-top:23px;border:0;font-size:15px}
 .primary:hover{background:#493c34}
 .pass{position:relative}.eye{position:absolute;right:0;top:0;width:48px;border:none;background:none;padding:0;color:#736b64}
@@ -39,6 +42,8 @@ output{display:block;font-size:13px;color:#90452e}output:not(:empty){margin-top:
 <label for="email">이메일</label><input id="email" type="email" placeholder="이메일 주소를 입력해 주세요" autocomplete="username" required>
 <label for="pw">비밀번호</label><div class="pass"><input type="password" id="pw" placeholder="비밀번호를 입력해 주세요" autocomplete="current-password" required>
 <button type="button" class="eye" aria-label="비밀번호 보기" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<label class="keep"><input id="staySignedIn" type="checkbox" autocomplete="off">이 기기에서 로그인 유지</label>
+<p class="sharedHint">공용 PC에서는 선택하지 마세요.</p>
 <button class="primary">로그인</button>
 <button type="button" id="register" hidden>처음이신가요? 회원가입</button>
 <div class="or">또는</div>

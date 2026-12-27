@@ -209,3 +209,72 @@ export function validQuery(u){
  }
  return true
 }
+
+// The SDK still owns refresh, PKCE and session validation. Never persist a
+// password, PKCE verifier or provider tokens in the remembered login.
+export function createLoginStore(primary,tab,device,callback=false){
+ const saved=primary+'-noeul-device'
+ let keep=Boolean(device&&!callback&&!tab.getItem(primary)&&device.getItem(saved))
+ let closed=false
+ function minimal(raw){
+  const data=JSON.parse(raw)
+  if(!data?.user?.id||!data.access_token||!data.refresh_token)throw Error('Missing session')
+  delete data.provider_token
+  delete data.provider_refresh_token
+  return JSON.stringify(data)
+ }
+ function end(){
+  closed=true
+  if(keep)device.removeItem(saved)
+  tab.removeItem(primary)
+  tab.removeItem(primary+'-code-verifier')
+  tab.removeItem('noeulLogin')
+  tab.removeItem('clRememberLogin')
+  keep=false
+ }
+ return {
+  saved,
+  remembered:()=>keep&&!closed,
+  storage:{
+   getItem(name){
+    if(name!==primary)return tab.getItem(name)
+    if(closed)return null
+    return keep?device.getItem(saved):tab.getItem(name)
+   },
+   setItem(name,value){
+    if(name!==primary)return tab.setItem(name,value)
+    if(closed)throw Error('Session closed')
+    if(!keep)return tab.setItem(name,value)
+    // A delayed refresh must not resurrect a login cleared in another tab.
+    if(!device.getItem(saved))throw Error('Session ended')
+    device.setItem(saved,minimal(value))
+   },
+   removeItem(name){
+    if(name===primary&&keep){
+     device.removeItem(saved)
+     keep=false
+    }
+    tab.removeItem(name)
+   }
+  },
+  remember(id){
+   if(closed||!device||!id)throw Error('Login storage unavailable')
+   if(keep)return
+   const raw=tab.getItem(primary)
+   if(!raw||JSON.parse(raw)?.user?.id!==id||device.getItem(saved))throw Error('Login changed')
+   const value=minimal(raw)
+   device.setItem(saved,value)
+   if(device.getItem(saved)!==value)throw Error('Login storage unavailable')
+   keep=true
+   tab.removeItem(primary)
+  },
+  end,
+  clearAfterRemoteLogout(){
+   if(!keep)return false
+   // The sender already removed its record. Do not erase a later login.
+   keep=false
+   end()
+   return true
+  }
+ }
+}
