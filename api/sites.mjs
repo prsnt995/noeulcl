@@ -127,7 +127,7 @@ export default async function handler(req,res){
     /^A[0-9]{6,12}$/.test(site.vendor)&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(site.key)&&site.secret.length===40){
     return res.status(200).json({pending:true,reason,host:new URL(site.endpoint).hostname,token:seal(site,owner,key)})
    }
-   if(pending||['coupangQuery','coupangSignature'].includes(reason))return fail(422,reason)
+   if(pending||['coupangQuery','coupangSignature','coupangVendor'].includes(reason))return fail(422,reason)
    return fail(422,err.message==='coupangData'?'coupangData':'coupangRead')
   }
   if(provider===5){

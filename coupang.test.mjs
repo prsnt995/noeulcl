@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {randomBytes,randomUUID} from 'node:crypto'
+import {createHmac,randomBytes,randomUUID} from 'node:crypto'
 import {withConnection,wingRetryDue} from './scope.mjs'
 import handler from './api/sites.mjs'
 
@@ -9,6 +9,7 @@ test('Coupang order reads distinguish a sealed draft from an authenticated conne
  const credentials={vendor:'A00000000',key:randomUUID(),secret:randomBytes(20).toString('hex')}
  const attempt={action:'test',channel:1,...credentials}
  const seen=[]
+ let requestSecret
  let actor='test',prefs={},status=401,detail='unknown key'
  t.mock.method(globalThis,'fetch',async (address,init)=>{
   const u=new URL(address)
@@ -22,10 +23,17 @@ test('Coupang order reads distinguish a sealed draft from an authenticated conne
   assert.equal(init.redirect,'error')
   assert.equal(u.searchParams.get('maxPerPage'),'50')
   assert.ok(init.headers.Authorization.includes('access-key='+credentials.key+','))
+  const stamp=init.headers.Authorization.match(/signed-date=(.+?),/)[1]
+  const digest=createHmac('sha256',requestSecret).update(stamp+'GET'+u.pathname+u.search.slice(1)).digest('hex')
+  assert.ok(init.headers.Authorization.endsWith('signature='+digest))
+  const from=u.searchParams.get('createdAtFrom'),to=u.searchParams.get('createdAtTo')
+  assert.match(u.search,/createdAtFrom=[0-9-]{10}%2B09:00&createdAtTo=[0-9-]{10}%2B09:00&/)
+  assert.equal(Date.parse(to.slice(0,10))-Date.parse(from.slice(0,10)),6*86400000)
   seen.push(u.searchParams.get('status'))
   return status===200?Response.json({code:200,data:[],nextToken:''}):Response.json({message:detail+' '+credentials.secret},{status})
  })
  const invoke=async body=>{
+  requestSecret=body.secret??credentials.secret
   const res={setHeader(){},status(n){this.code=n;return this},json(payload){this.body=payload}}
   await handler({method:'POST',body,headers:{origin:'https://www.noeulcl.com','content-type':'application/json',authorization:'Bearer '+'x'.repeat(32)}},res)
   for(const value of Object.values(credentials))assert.ok(!JSON.stringify(res.body).includes(value))
@@ -50,11 +58,13 @@ test('Coupang order reads distinguish a sealed draft from an authenticated conne
  actor='test'
  status=401;detail='Invalid signature'
  assert.deepEqual((await invoke(draft)).body,{error:'coupangSignature'})
+ status=400;detail='Invalid vendor ID'
+ assert.deepEqual((await invoke(draft)).body,{error:'coupangVendor'})
  status=429
  assert.deepEqual((await invoke(draft)).body,{error:'remoteLimit'})
  status=200;seen.length=0
  assert.deepEqual((await invoke(sync)).body,{rows:[]})
- assert.deepEqual(seen,['ACCEPT','INSTRUCT','DEPARTURE','DELIVERING','FINAL_DELIVERY'])
+ assert.deepEqual(seen,['ACCEPT','INSTRUCT','DEPARTURE','DELIVERING','FINAL_DELIVERY','NONE_TRACKING'])
  const ok=await invoke(draft)
  assert.equal(ok.body.count,0)
  assert.ok(ok.body.token&&!ok.body.pending)

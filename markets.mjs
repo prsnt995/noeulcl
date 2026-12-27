@@ -4,7 +4,7 @@ import {createHmac} from 'node:crypto'
 import {naver as fetchNaver} from './naver.mjs'
 export {naver,naverRow} from './naver.mjs'
 const env=process.env
-const kst=t=>new Date(t+32400000).toISOString().slice(0,-1)+'+09:00'
+const wingDay=t=>new Date(t+32400000).toISOString().slice(0,10)+'%2B09:00'
 async function json(url,init){
  const r=await fetch(url,{...init,redirect:'error',signal:AbortSignal.timeout(15000)})
  if(!r.ok)throw Error('HTTP '+r.status)
@@ -12,7 +12,7 @@ async function json(url,init){
 }
 const stores=new Map()
 setInterval(()=>{for(const [sid,v] of stores)if(v.until<=Date.now())stores.delete(sid)},60000).unref()
-const states={ACCEPT:0,INSTRUCT:1,DEPARTURE:2,DELIVERING:2,FINAL_DELIVERY:3}
+const states={ACCEPT:0,INSTRUCT:1,DEPARTURE:2,DELIVERING:2,FINAL_DELIVERY:3,NONE_TRACKING:2}
 export function coupangRow(s){
  if(!s.shipmentBoxId||!s.orderItems?.length||states[s.status]==null)throw Error()
  const items=s.orderItems
@@ -23,12 +23,13 @@ export function coupangRow(s){
 }
 export async function coupang(credentials=env){
  const path='/v2/providers/openapi/apis/api/v5/vendors/'+encodeURIComponent(credentials.COUPANG_VENDOR_ID)+'/ordersheets'
- const rows=[],today=kst(Date.now()).slice(0,10)
+ // Use the exact KR day format for both the HMAC input and the request URL.
+ const rows=[],now=Date.now()
+ const period='createdAtFrom='+wingDay(now-6*86400000)+'&createdAtTo='+wingDay(now)
  for(const status of Object.keys(states)){
  let nextToken
  for(let i=0;i<100;i++){
- const q=new URLSearchParams({createdAtFrom:kst(Date.now()-86400000*6).slice(0,10),createdAtTo:today,status,maxPerPage:50})
- if(nextToken)q.set('nextToken',nextToken)
+ const q=period+'&maxPerPage=50&status='+status+(nextToken?'&nextToken='+encodeURIComponent(nextToken):'')
  const date=new Date().toISOString().slice(2,19).replace(/[-:]/g,'')+'Z'
  const sig=createHmac('sha256',credentials.COUPANG_SECRET_KEY).update(date+'GET'+path+q).digest('hex')
  const Authorization='CEA algorithm=HmacSHA256, access-key='+credentials.COUPANG_ACCESS_KEY+', signed-date='+date+', signature='+sig
@@ -37,7 +38,8 @@ export async function coupang(credentials=env){
   // Only forward fixed categories. Remote diagnostics may contain account details.
   const detail=await response.json().catch(()=>null)
   const message=typeof detail?.message==='string'?detail.message.slice(0,220):''
-  const reason=response.status===429?'remoteLimit':
+  const reason=response.status===400&&/invalid vendor|vendor.?id/i.test(message)?'coupangVendor':
+   response.status===429?'remoteLimit':
    response.status===403&&/not allowed ip|ip (?:is )?not allowed/i.test(message)?'coupangIp':
    response.status===403?'coupangDenied':
    response.status===401&&/signature|signed-date/i.test(message)?'coupangSignature':
