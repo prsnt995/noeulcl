@@ -35,7 +35,7 @@ const demo=()=>Array.from({length:54},(_,i)=>({
  person:['김지우','모먼트','이수빈','박하은','오브제','윤서연'][i%6],price:[39000,42800,29000,56000,32000,38900][i%6],qty:1,status:[0,1,2,6,3,8,0,4,3,2,1,0,3,3,2,3,3,0,2,3,3,1,3,3][i%24],history:[]}))
 let area=cloud?'cloud':localStorage.area==='local'?'local':'demo',orders=[],mode=0,tab=-1,group=0,page=0,shown=[]
 const names=['전체 주문','신규 주문','배송 관리','처리 대기','취소 관리','반품 관리','교환 관리','환불 관리']
-const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12,15],[4,5,14],[6,7,12,13],[8,9],[4,5,6,7,12,13]]
+const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12,15],[4,5,14],[6,7],[8,9],[12,13]]
 const pageSize=50
 const dialog=$('dialog')
 function toast(s){$('output').textContent=s;$('output').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('output').hidden=true,3300)}
@@ -143,7 +143,7 @@ function render(){
  paintHealth()
  $('#add').disabled=!available.length
  $('#add').title=available.length?'':'채널 관리에서 먼저 사이트를 추가하세요'
- const inGroup=(o,i)=>groups[i].includes(o.status)||(i===7&&(!!o.naverAttempt||o.refundedAmount>0))||(o.marketClaims||[]).some(c=>groups[i].includes(c.status))
+ const inGroup=(o,i)=>groups[i].includes(o.status)||(i===7&&(o.refundedAmount>0||o.marketClaims?.some(c=>c.refunded!=null)||o.claimAttempts?.some(a=>a.decision==='refund')))||(o.marketClaims||[]).some(c=>groups[i].includes(c.status))
  const sets=groups.map((g,i)=>base.filter(o=>inGroup(o,i)))
  $('#nav').innerHTML='<small>주문 관리</small>'+buttons(names.map((s,i)=>icon(i)+s+'<em>'+sets[i].length+'</em>'),group).replace('<button data-i="4"','<hr><small>클레임</small><button data-i="4"')
  $('#cards').innerHTML=names.slice(0,4).map((s,i)=>`<button data-i="${i}" class="${group===i?'active':''}">${s}<strong>${sets[i].length}<span>건</span></strong><i style="${tone([0,1,2,5][i])}">${icon(i)}</i>${bars(sets[i])}</button>`).join('')
@@ -877,7 +877,7 @@ function registerSites(){
  channels.length=6
  for(const site of connectedSites())channels.push(site.name)
 }
-const siteBusy=new Set(),syncQueue=new Set(),lastAttempt=new Map()
+const siteBusy=new Set(),syncQueue=new Set(),lastAttempt=new Map(),codeLookups=new Set()
 let nextPull=0
 function activeChannels(){
  return [...hostedChannels,...connectedSites().map((_,i)=>i+6)].filter(i=>connection(i)?.token)
@@ -953,11 +953,22 @@ async function syncSite(channel,scheduled=false){
  }
  update('주문 확인 중…')
  try{
-  const result=await websiteApi({action:'sync',channel,connectionId:item.connectionId,includeClaims:true})
+  const missingCodes=(channel===0||item.provider===0)?orders.filter(o=>o.mode===1&&o.channel===channel&&o.imported&&
+   (!o.claimConnection||o.claimConnection===item.connectionId)&&!o.sku&&!o.productId&&/^\d{8,30}$/.test(o.num)&&
+   !codeLookups.has(item.connectionId+':'+o.num)).slice(0,20).map(o=>o.num):[]
+  const result=await websiteApi({action:'sync',channel,connectionId:item.connectionId,includeClaims:true,missingCodes})
   let rows=result.rows
   if(connection(channel)?.token!==item.token)return
   const count=await commitSync(async()=>{
    if(connection(channel)?.token!==item.token||syncBusy)return
+   for(const codes of result.recovered||[]){
+    const old=orders.find(o=>o.mode===1&&o.imported&&o.channel===channel&&o.num===codes.num&&!o.sku&&!o.productId)
+    if(!old||!missingCodes.includes(old.num)||rows.some(r=>r.num===old.num))continue
+    const updated={...old,...codes}
+    await saveCloud(updated,old)
+    orders=orders.map(o=>o===old?updated:o)
+   }
+   for(const num of missingCodes)codeLookups.add(item.connectionId+':'+num)
    let missing=[]
    if(Array.isArray(result.claims)){
     const linked=linkWingClaims(rows,orders,channel,result.claims,result.claimWarning,item.connectionId)

@@ -117,10 +117,16 @@ export default async function handler(req,res){
    return res.status(200).json({accepted,payload})
   }catch{return fail(502,'uncertain')}
  }
- let data,claims,warnings
+ let data,claims,warnings,recovered
  const withClaims=action==='sync'&&req.body.includeClaims===true
  try{
-  if(provider===0)data=await naver({client_id:site.key,secret:site.secret,until:Date.now()+60000})
+  if(provider===0){
+   const missing=withClaims&&Array.isArray(req.body.missingCodes)?req.body.missingCodes:[]
+   const missingCodes=[...new Set(missing.filter(n=>typeof n==='string'&&/^\d{8,30}$/.test(n)))].slice(0,20)
+   const store={client_id:site.key,secret:site.secret,until:Date.now()+60000,missingCodes}
+   data=await naver(store)
+   recovered=store.recovered
+  }
   else if(provider===1)data=await coupang({COUPANG_VENDOR_ID:site.vendor,COUPANG_ACCESS_KEY:site.key,COUPANG_SECRET_KEY:site.secret})
   else if(provider===3&&withClaims){
    const result=await syncZigzag(site)
@@ -175,7 +181,7 @@ export default async function handler(req,res){
    claims=result.claims
    warnings=result.warnings
   }
-  return res.status(200).json({rows,...(claims?{claims}:{}),...(warnings?.length?{claimWarning:true}:{})})
+  return res.status(200).json({rows,...(recovered?.length?{recovered}:{}),...(claims?{claims}:{}),...(warnings?.length?{claimWarning:true}:{})})
  }catch{
   if(action==='test'&&provider>=6&&req.body.guide===true){
    const schema=fieldPaths(data)

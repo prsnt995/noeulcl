@@ -203,3 +203,15 @@ test('live review scopes to seller, binds decision, blocks altered requests and 
  assert.equal(external,1)
  assert.equal(reservations,1)
 })
+
+test('older Naver lookup returns only requested line codes, never amounts, claims or names',async t=>{
+ const store={token:'mock',expires:Infinity,missingCodes:['202612215001']}
+ const {naver}=await import('./naver.mjs')
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  if(url.includes('/last-changed-statuses'))return Response.json({data:{lastChangeStatuses:[]}})
+  assert.deepEqual(JSON.parse(init.body).productOrderIds,store.missingCodes)
+  return Response.json({data:[naverData(),{productOrder:{productOrderId:'33333333',productId:'ignored'}}]})
+ })
+ assert.deepEqual(await naver(store),[])
+ assert.deepEqual(store.recovered,[{num:'202612215001',sku:'5542',productId:'123456'}])
+})

@@ -92,6 +92,21 @@ export async function naver(store){
  if(!Array.isArray(result.data))throw new ApiError('상세 형식 확인')
  rows.push(...result.data.map(naverRow).filter(Boolean))
  }
+ // Keep ordinary change polling independent of optional historical code lookups.
+ if(Array.isArray(store.missingCodes)){
+  const missing=store.missingCodes.filter(id=>!ids.has(id))
+  if(missing.length){
+   try{
+    const r=await json(path+'query',{headers,method:'POST',body:JSON.stringify({productOrderIds:missing})})
+    store.recovered=(r.data||[]).flatMap(({productOrder:p})=>{
+     const num=String(p?.productOrderId)
+     if(!missing.includes(num))return []
+     const codes=productCodes(p.sellerProductCode,p.productId||p.originalProductId,p.optionManageCode)
+     return Object.keys(codes).length?[{num,...codes}]:[]
+    })
+   }catch{store.recovered=[]}
+  }
+ }
  store.initialized=true
  return rows
  }catch(e){
