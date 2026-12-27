@@ -1,8 +1,9 @@
+import {sellerRequest} from './lib/market-transport.mjs'
 import {hash} from './bcrypt.mjs'
 class ApiError extends Error {}
 const kst=t=>new Date(t+32400000).toISOString().slice(0,-1)+'+09:00'
 async function json(url,init){
- const r=await fetch(url,{...init,redirect:'error',signal:AbortSignal.timeout(15000)})
+ const r=await sellerRequest(url,init)
  if(!r.ok){
  const body=await r.json().catch(()=>({}))
  const code=[body.code,body.error,body.invalidInputs?.[0]?.name].filter(x=>typeof x==='string'&&/^[a-zA-Z0-9_.-]{1,40}$/.test(x)).join(' ')

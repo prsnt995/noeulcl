@@ -1,3 +1,4 @@
+import {verifyMarketRoutes} from './lib/market-transport.mjs'
 import {gatewayIdentity} from './lib/identity.mjs'
 import {rm,mkdir,copyFile,readFile,writeFile} from 'node:fs/promises'
 const url=(process.env.SUPABASE_URL||'').trim().replace(/\/$/,'')
@@ -8,10 +9,13 @@ if((url||key)&&(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!/^sb_publish
 await mkdir('dist',{recursive:true})
 // Public verifier only. Never publish a private key, token or tenant credential.
 if(process.env.VERCEL_ENV==='production') {
+ // Check both live TLS handshakes without sending a seller key or querying orders.
+ if(!await verifyMarketRoutes())throw Error('Market egress check failed. Keeping the previous deployment.')
+ await writeFile('dist/market-health.json',JSON.stringify({connected:true,checkedAt:new Date().toISOString()}))
  const pub=gatewayIdentity(process.env.SITE_ENCRYPTION_KEY).publicKey
  await writeFile('dist/market-verifier.txt',pub+'\n')
 }
-else await rm('dist/market-verifier.txt',{force:true})
+else for(const name of ['market-verifier.txt','market-health.json'])await rm('dist/'+name,{force:true})
 // The hosted version requires sign-in. Keep offline builds independent.
 const dashboard=await readFile('index.html','utf8')
 const content=dashboard.match(/<body class="desk">([\s\S]*?)<script type="module" src="\/app.js">/)[1]

@@ -14,7 +14,7 @@ export async function authenticate(){
 export async function loadCloud(){
  const records=[]
  for(;;){
- const {data,error}=await client.from('orders').select('payload').order('id').range(records.length,records.length+499)
+ const {data,error}=await client.from('orders').select('payload').eq('owner_id',user.id).order('id').range(records.length,records.length+499)
  if(error)throw error
  if(!data.length)return records
  records.push(...data.map(r=>r.payload))
@@ -24,7 +24,7 @@ export async function saveCloud(n,old){
  n.version=(old?.version||0)+1
  const row={payload:n,version:n.version}
  const table=client.from('orders')
- const q=old?table.update(row).eq('id',n.id).eq('version',old.version):table.insert({...row,id:n.id})
+ const q=old?table.update(row).eq('owner_id',user.id).eq('id',n.id).eq('version',old.version):table.insert({...row,owner_id:user.id,id:n.id})
  const {error}=await q.select('id').single()
  if(error)throw error
 }
@@ -93,7 +93,7 @@ export async function websiteApi(body){
  const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',
  headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)})
  const result=await response.json().catch(()=>({}))
- if(!response.ok)throw Error(({notFound:'주문 API 경로를 찾을 수 없습니다 (404).',notJson:'주문 목록을 JSON으로 반환하는 GET 주소인지 확인하세요.',redirect:'이동 전 주소입니다. 최종 HTTPS 주문 API 주소를 입력하세요.',remoteLimit:'판매처 요청 한도 초과 · 잠시 후 다시 시도하세요.',subscription:'이용권을 확인해주세요.',login:'다시 로그인하세요.',naverIp:'네이버가 서버 IP를 차단했습니다 (GW.IP_NOT_ALLOWED). 커머스API센터에서 API호출 IP를 확인하세요.',naverAuth:'네이버 인증 실패 · 애플리케이션 ID와 시크릿, 앱 상태를 확인하세요.',naverOrders:'네이버 인증 성공 · 주문 조회 실패. 주문 권한과 응답을 확인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',siteAuth:'인증 실패 · 키 종류와 주문 조회 권한을 확인하세요. 로그인 비밀번호는 사용할 수 없습니다.',connection:'주문 API에 연결할 수 없습니다. 홈페이지 주소가 아닌 HTTPS 주문 조회 주소인지 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
+ if(!response.ok)throw Error(({notFound:'주문 API 경로를 찾을 수 없습니다 (404).',notJson:'주문 목록을 JSON으로 반환하는 GET 주소인지 확인하세요.',redirect:'이동 전 주소입니다. 최종 HTTPS 주문 API 주소를 입력하세요.',remoteLimit:'판매처 요청 한도 초과 · 잠시 후 다시 시도하세요.',subscription:'이용권을 확인해주세요.',login:'다시 로그인하세요.',naverIp:'네이버가 서버 IP를 차단했습니다 (GW.IP_NOT_ALLOWED). 커머스API센터에서 API 호출 허용 IP에 3.39.30.14를 등록하세요.',naverAuth:'네이버 인증 실패 · 애플리케이션 ID와 시크릿, 앱 상태를 확인하세요.',naverOrders:'네이버 인증 성공 · 주문 조회 실패. 주문 권한과 응답을 확인하세요.',seller:'판매자 API 연결 실패 · 키, 주문 조회 권한 및 허용 IP를 확인하세요.',limit:'요청이 많습니다. 1분 후 다시 시도하세요.',settings:'주소와 인증 정보를 확인하세요.',siteAuth:'인증 실패 · 키 종류와 주문 조회 권한을 확인하세요. 로그인 비밀번호는 사용할 수 없습니다.',connection:'주문 API에 연결할 수 없습니다. 홈페이지 주소가 아닌 HTTPS 주문 조회 주소인지 확인하세요.',format:'주문 데이터 형식, 중복 번호 또는 100건 제한을 확인하세요.'})[result.error]||'연결 서버를 확인하세요.')
  return result
 }
 

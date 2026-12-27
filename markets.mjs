@@ -1,4 +1,5 @@
 
+import {sellerRequest} from './lib/market-transport.mjs'
 import {createHmac} from 'node:crypto'
 import {naver as fetchNaver} from './naver.mjs'
 export {naver,naverRow} from './naver.mjs'
@@ -31,7 +32,9 @@ export async function coupang(credentials=env){
  const date=new Date().toISOString().slice(2,19).replace(/[-:]/g,'')+'Z'
  const sig=createHmac('sha256',credentials.COUPANG_SECRET_KEY).update(date+'GET'+path+q).digest('hex')
  const Authorization='CEA algorithm=HmacSHA256, access-key='+credentials.COUPANG_ACCESS_KEY+', signed-date='+date+', signature='+sig
- const r=await json('https://api-gateway.coupang.com'+path+'?'+q,{headers:{Authorization}})
+ const response=await sellerRequest('https://api-gateway.coupang.com'+path+'?'+q,{headers:{Authorization}})
+ if(!response.ok)throw Error('HTTP '+response.status)
+ const r=await response.json()
  if(!Array.isArray(r.data))throw Error()
  rows.push(...r.data.map(coupangRow))
  nextToken=r.nextToken

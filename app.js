@@ -1098,7 +1098,7 @@ function connectionInfo(i){
 function sellerPanel(){
  const panel=document.createElement('div')
  panel.className='sitePanel'
- panel.innerHTML='<strong>판매자 API</strong><p>네이버와 쿠팡의 최근 7일 주문을 조회합니다. PC 연동과 별도이며 판매처에서 허용한 서버 IP가 필요할 수 있습니다.</p>'+
+ panel.innerHTML='<strong>판매자 API</strong><p>네이버와 쿠팡의 최근 7일 주문을 조회합니다. 허용 IP 설정이 필요한 경우 판매자 계정에 노을의 고정 IP <b>3.39.30.14</b>를 등록하세요.</p>'+
  [0,1].map(i=>`<div class="webItem"><div>${brand(i)} <strong>${channels[i]}</strong><small role="status" id="webState${i}">${esc(connection(i)?.token?marketState[i]&&marketState[i]!=='설정 필요'?marketState[i]:connectionInfo(i):connectionInfo(i))}</small></div>
  ${connection(i)?.token?`<button data-run="${i}">지금 확인</button><button data-off="${i}">해제</button>`:`<button data-link="${i}">${channels[i]} 연결</button>`}</div>`).join('')
  const add=document.createElement('div')
@@ -1154,6 +1154,7 @@ function sellerForm(i,additional=false,existing){
  const previous=connectedSites()[existing]
  const naver=i===0
  open(channels[i]+' 판매자 연결',`<p class="connectIntro">${naver?'네이버 커머스API센터에서 발급한 ID와 시크릿을 붙여넣으세요.':'쿠팡 Wing에서 발급한 Vendor ID와 Open API 키를 붙여넣으세요.'} 로그인 비밀번호는 입력하지 마세요. 인증 성공 후 내 계정에 암호화해 저장하고 주문을 가져옵니다.</p>
+ <div class="wide notice">API 호출 허용 IP　<strong>3.39.30.14</strong><br>판매처에서 IP 제한을 사용하는 경우 위 주소를 추가하세요. 본인 스토어의 API 키만 입력해 주세요.</div>
  <form id="sellerForm" autocomplete="off">
  ${additional?'<label class="wide">스토어 이름<input name="storeName" maxlength="32" required value="'+esc(previous?.name)+'" '+(previous?"readonly":"")+' placeholder="예: 본점 / 2호점"></label>':""}
  ${naver?'':'<label class="wide">Vendor ID<input name="vendor" maxlength="50" required></label>'}
