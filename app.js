@@ -1,4 +1,4 @@
-import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,storeOverview,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergedStatus,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
@@ -129,7 +129,7 @@ function render(){
  $('#sourceName').textContent=source
  $('#refundNote').hidden=group!==7
  $('#sourceInfo').textContent=area==='demo'?'체험 데이터':selected<0?available.length+'개 채널 · '+visible.length+'건':connectionInfo(selected)
- $('#connections').textContent='채널 관리 · API 연결'
+ $('#connections').textContent='채널 관리 · 스토어 추가'
  $('#connections').onclick=()=>$('#shops').click()
  if(tab!==selected){tab=selected;page=0}
  paintHealth()
@@ -293,24 +293,31 @@ $('#googleEntry').onclick=()=>cloud?profile():login()
 const apiKeyOptions='<option value="bearer">Bearer Token</option><option value="api-key">API 키 (X-API-Key)</option><option value="basic">키 + 시크릿 (Basic Auth)</option><option value="token">Authorization: Token</option><option value="header">직접 입력 · API 인증 헤더</option>'
 $('#shops').onclick=()=>{
  open('채널 관리',`
+ <div class="quickStores"><strong>스토어 추가</strong>
+ <p>같은 마켓의 여러 판매자 계정을 연결할 수 있어요. 스토어마다 다른 이름과 해당 계정의 API 키를 사용하세요.</p>
+ <div class="connectChoices">
+ ${cloud&&location.protocol==='https:'?hostedChannels.map(i=>'<button type="button" data-fast="'+i+'">'+brand(i)+channels[i]+(i===5?(connection(i)?.token?' 관리':' 연결'):' 추가')+'</button>').join(''):''}
+ </div>
+ <div class="moreStores">
+ ${cloud&&location.protocol==='https:'?'<button id="otherApi" type="button">＋ 기타 쇼핑몰 API</button>':''}
+ <button type="button" id="otherManual">＋ 수동 판매처</button>
+ </div></div>
  <div class="connectStart">
  <div class="apiQuickTitle"><strong>웹사이트 · 앱 API 연결</strong><span>HTTPS · JSON</span></div>
  <label for="quickEndpoint">주문 API 주소</label>
  <input id="quickEndpoint" type="url" maxlength="480" placeholder="https://shop.example.com/api/orders" autocomplete="off" autocapitalize="none" spellcheck="false">
- <small>주문 조회 주소를 입력하세요. 키는 다음 단계에서 입력합니다.</small>
+ <small>HTTPS GET 방식의 JSON 주문 API를 지원합니다. 로그인 비밀번호는 입력하지 마세요.</small>
  <label for="quickMethod">인증 방식</label>
  <div class="quickMethodRow"><select id="quickMethod">${apiKeyOptions}</select>
  <button type="button" id="newSite" class="primary">API 설정 계속 →</button></div>
  <small id="quickHelp" role="status">주문 항목 자동 인식 · 계정별 암호화 저장</small>
  </div>
- <div class="quickStores"><strong>판매처 바로 연결</strong>
- <div class="connectChoices">
- ${cloud&&location.protocol==='https:'?hostedChannels.map(i=>'<button data-fast="'+i+'">'+brand(i)+channels[i]+'</button>').join(''):''}
- </div></div>
  <details class="aliases"><summary>기본 채널 표시 · 별칭 수정</summary><p>별칭에는 API 키나 비밀번호를 입력하지 마세요.</p>
  <form>${channels.slice(0,6).map((c,i)=>`<label class="wide channel"><span>${brand(i)} ${c}</span><input name="id${i}" maxlength="60" placeholder="ID / 별칭" autocomplete="off" value="${esc(prefs['id'+i])}"><small>${cloud&&(i<2||i===5||i===3&&location.protocol==='https:'&&connection(i)?.token)?esc(location.protocol==='https:'?connectionInfo(i):marketState[i]):`<span style="display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:16px;height:16px" data-site="${i}" aria-label="${c} 추가" ${scope().available.includes(i)?'checked':''}>추가</span>`}</small></label>`).join('')}
  <button class="primary wide">채널 정보 저장</button></form></details>`)
  dialog.scrollTop=0
+ $('#otherManual').onclick=manualSite
+ if($('#otherApi'))$('#otherApi').onclick=()=>siteForm()
  for(const b of dialog.querySelectorAll("[data-fast]"))b.onclick=()=>{const i=Number(b.dataset.fast);i===5?noeulWebForm():sellerForm(i,!!connection(i)?.token)}
  if(location.protocol==='https:')sellerPanel()
  sitePanel()
@@ -498,7 +505,7 @@ authenticate().then(load).then(()=>{
    }
    if(dialog.open&&!dialog.querySelector('#webState1,#deviceNote'))return
    const ready=activeChannels().filter(i=>i!==1||wingRetryDue(connection(i),lastAttempt.get(i),now))
-   const batch=nextSyncBatch(ready,lastAttempt,now)
+   const batch=nextSyncBatch(ready,lastAttempt,now,i=>i<6?i:connection(i)?.provider)
    if(!batch.length)return
    nextPull=now+6000*batch.length
    await Promise.allSettled(batch.map(index=>syncSite(index,true)))
@@ -787,9 +794,11 @@ function paintHealth(){
  const holder=$('#apiOverview')
  if(holder){
   holder.hidden=tab>=0&&(!hostedChannels.includes(tab)&&tab<6||connection(tab)?.manual)
-  const ids=tab<0?[...new Set([...active,...channelsToShow])].slice(0,4):channelsToShow
-  holder.innerHTML=ids.map(i=>'<button type="button">'+esc(channels[i])+' '+healthBadge(i)+'</button>').join('')+(channelsToShow.length>4?'<small>+'+(channelsToShow.length-4)+'</small>':'')
-  holder.onclick=()=>$('#shops').click()
+  const ids=tab<0?storeOverview(active,channelsToShow):channelsToShow
+  const left=holder.scrollLeft
+  holder.innerHTML='<button type="button" class="addStore">＋ 스토어 추가</button>'+ids.map(i=>'<button type="button">'+esc(channels[i])+' '+healthBadge(i)+'</button>').join('')
+  holder.scrollLeft=left
+  holder.onclick=e=>{if(e.target.closest('button'))$('#shops').click()}
  }
  for(const el of document.querySelectorAll('[id^=webState]')){
   const i=Number(el.id.slice(8))
@@ -847,9 +856,9 @@ async function syncSite(channel,scheduled=false){
 function sitePanel(){
  const box=document.createElement('div')
  box.className='sitePanel'
- box.innerHTML=`<div class="row"><strong>내 웹사이트 · 앱</strong></div>
- <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 로그인하면 저장된 채널을 자동으로 확인합니다. 대시보드가 보이는 동안 약 5분마다 주문을 불러옵니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
- connectedSites().map((s,j)=>s.manual?manualRow(s,j):`<div class="webItem"><div><strong>${esc(s.name)}</strong><small>${esc(s.host)}</small>
+ box.innerHTML=`<div class="row"> <strong>추가 스토어 · ${connectedSites().length}개</strong></div>
+ <p>${cloud?'같은 사이트도 다른 이름으로 여러 계정을 연결할 수 있습니다. 로그인하면 저장된 채널을 자동으로 확인합니다. 대시보드가 보이면 약 5분마다 주문을 불러옵니다. 스토어 수와 API 요청 한도에 따라 더 걸릴 수 있습니다.':'Google 로그인 후 내 쇼핑몰의 주문 API를 연결하세요.'}</p>`+
+ connectedSites().map((s,j)=>s.manual?manualRow(s,j):`<div class="webItem"><div>${brand(j+6)} <strong>${esc(s.name)}</strong><small>${s.provider==null?'':esc(channels[s.provider])+' · '}${esc(s.host)}</small>
  <small id="webState${j+6}" role="status">${s.token?esc(marketState[j+6]||'계정에 저장됨'):'연결 해제 · 기존 주문 보관'}</small></div>
  ${s.token?'<button data-pull="'+j+'">지금 확인</button><button data-stop="'+j+'">해제</button>':'<button data-renew="'+j+'">다시 연결</button>'}</div>`).join('')
  dialog.append(box)
@@ -886,7 +895,7 @@ function sitePanel(){
  if(connectedSites().length){
   const search=document.createElement('input')
   search.type='search'
-  search.placeholder='이름 또는 도메인 검색 · '+connectedSites().length+'개'
+  search.placeholder='스토어 이름, 마켓 또는 도메인 검색 · '+connectedSites().length+'개'
   search.oninput=()=>{
    const q=search.value.trim().toLowerCase()
    box.querySelectorAll('.webItem').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q))
@@ -1333,7 +1342,7 @@ function manualRow(site,j){
  return `<div class="webItem"><strong>${esc(site.name)}</strong><small>${site.sample?"API 체험 · 예시 주문":"수동 등록"}</small><button data-manual="${j}">${scope().available.includes(j+6)?'숨기기':'표시'}</button></div>`
 }
 function manualSite(){
- open('수동 판매처 추가',`<p>API 연결이 없는 판매처의 주문을 직접 등록합니다. G마켓과 옥션은 기존 수집 내역을 먼저 확인하세요.</p>
+ open('수동 판매처 추가',`<p>어떤 판매처든 이름을 입력해 추가하세요. 수동 판매처의 주문은 직접 등록하며 자동으로 동기화되지 않습니다.</p>
  <form><label class="wide">판매처 이름<input name="store" list="stores" maxlength="32" required></label>
  <datalist id="stores">${['카페24','하프클럽','G마켓','옥션','11번가','SSG','쿠팡 슬레임','쿠팡 타비'].map(s=>'<option>'+s+'</option>').join('')}</datalist>
  <button class="primary wide">추가</button><span role="alert"></span></form>`)

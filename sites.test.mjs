@@ -245,3 +245,23 @@ test('Concurrent responses commit one at a time and one failure does not block a
  assert.deepEqual(log,['start0','end0','start1','start3','end3','start5','end5'])
  assert.deepEqual(results.map(r=>r.status),['fulfilled','rejected','fulfilled','fulfilled'])
 })
+
+test('More than four stores remain visible and repeated seller channels are scheduled fairly',async()=>{
+ const {storeOverview,nextSyncBatch}=await import('./scope.mjs')
+ const stores=[0,1,3,5,...Array.from({length:501},(_,k)=>k+6)]
+ assert.deepEqual(storeOverview(stores,[0,1,3,5,...stores]),stores)
+ const seen=new Set(),last=new Map()
+ const provider=i=>i<6?i:i%4===0?undefined:1
+ let now=0
+ while(seen.size<stores.length){
+  const group=nextSyncBatch(stores,last,now,provider)
+  assert.ok(group.length>0&&group.length<=4)
+  for(const i of group){
+   assert.ok(!seen.has(i))
+   last.set(i,now)
+   seen.add(i)
+  }
+  now+=6000*group.length
+ }
+ assert.equal(seen.size,505)
+})

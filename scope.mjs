@@ -152,14 +152,25 @@ export function wingRetryDue(entry,last,now){
  return now>=since&&now-since<48*3600000&&now-Math.max(since,last??0)>=1800000
 }
 
-// Primary sellers have independent read APIs. Group only due built-in stores,
-// leaving custom websites on the existing rate-limited, oldest-first schedule.
-export function nextSyncBatch(indexes,lastAttempt,now){
+// Limit concurrent reads, never the number of stores. Custom websites stay
+// sequential and every saved connection gets its turn before a repeat.
+export function nextSyncBatch(indexes,lastAttempt,now,provider=i=>i){
  const first=nextSyncChannel(indexes,lastAttempt,now)
  if(first===undefined)return []
- const primary=i=>sellerChannels.includes(i)||i===5
- if(!primary(first))return [first]
- return [first,...indexes.filter(i=>i!==first&&primary(i)&&now-(lastAttempt.get(i)??-Infinity)>=300000)]
+ const hosted=i=>sellerChannels.includes(provider(i))||i===5
+ if(!hosted(first))return [first]
+ const group=[first]
+ const remaining=indexes.filter(i=>i!==first&&hosted(i))
+ while(group.length<4){
+  const next=nextSyncChannel(remaining,lastAttempt,now)
+  if(next===undefined)break
+  group.push(next)
+  remaining.splice(remaining.indexOf(next),1)
+ }
+ return group
+}
+export function storeOverview(active,visible){
+ return [...new Set([...active,...visible])]
 }
 export function orderedWrites(){
  let tail=Promise.resolve()
@@ -231,7 +242,15 @@ export function validQuery(u){
 // password, PKCE verifier or provider tokens in the remembered login.
 export function createLoginStore(primary,tab,device,callback=false){
  const saved=primary+'-noeul-device'
- let keep=Boolean(device&&!callback&&!tab.getItem(primary)&&device.getItem(saved))
+ // An earlier tab can still hold its own session after another tab opts in.
+ // Only coalesce matching identities. The SDK verifies the selected session
+ // against the auth server before the dashboard loads.
+ function owner(record){try{return JSON.parse(record)?.user?.id}catch{return null}}
+ const existing=!callback&&device?.getItem(saved)
+ const current=tab.getItem(primary)
+ const same=existing&&owner(existing)&&owner(existing)===owner(current)
+ let keep=Boolean(existing&&(!current||same))
+ if(keep&&current)tab.removeItem(primary)
  let closed=false
  function minimal(raw){
   const data=JSON.parse(raw)
@@ -279,7 +298,13 @@ export function createLoginStore(primary,tab,device,callback=false){
    if(keep)return
    const raw=tab.getItem(primary)
    if(!raw||JSON.parse(raw)?.user?.id!==id)throw Error('Login changed')
-   if(device.getItem(saved))throw Error('Other login')
+   const active=device.getItem(saved)
+   if(active){
+    if(owner(active)!==id)throw Error('Other login')
+    tab.removeItem(primary)
+    keep=true
+    return
+   }
    const value=minimal(raw)
    device.setItem(saved,value)
    if(device.getItem(saved)!==value)throw Error('Login storage unavailable')

@@ -79,3 +79,48 @@ test('Wing activation retries are bounded and do not change normal polling',()=>
  assert.equal(wingRetryDue(entry,now,now+48*3600000),false)
  assert.ok(wingRetryDue({...entry,awaitingWing:false},now,now))
 })
+
+test('Three Coupang sellers keep separate keys, channels and overlapping order numbers',async t=>{
+ Object.assign(process.env,{SITE_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLISHABLE_KEY:'test'})
+ const stores=[1,6,7].map((channel,i)=>({channel,vendor:'A0000000'+i,key:randomUUID(),secret:randomBytes(20).toString('hex')}))
+ const touched=[]
+ let prefs={}
+ t.mock.method(globalThis,'fetch',async(address,init)=>{
+  const u=new URL(address)
+  if(u.pathname==='/auth/v1/user')return Response.json({id:'three-shops',email_confirmed_at:'yes'})
+  if(u.pathname==='/rest/v1/rpc/cl_can_use')return Response.json(true)
+  if(u.pathname==='/rest/v1/order_preferences')return Response.json([{settings:prefs}])
+  assert.equal(u.origin,'https://api-gateway.coupang.com')
+  assert.equal(init.method??'GET','GET')
+  const store=stores.find(s=>u.pathname.endsWith('/'+s.vendor+'/ordersheets'))
+  assert.ok(store&&init.headers.Authorization.includes('access-key='+store.key+','))
+  const stamp=init.headers.Authorization.match(/signed-date=(.+?),/)[1]
+  const hash=createHmac('sha256',store.secret).update(stamp+'GET'+u.pathname+u.search.slice(1)).digest('hex')
+  assert.ok(init.headers.Authorization.endsWith('signature='+hash))
+  const rows=[]
+  if(u.searchParams.get('status')==='ACCEPT'){
+   touched.push(store.channel)
+   rows.push({shipmentBoxId:100,orderId:200,status:'ACCEPT',orderedAt:'2026-12-10T12:00:00',orderItems:[{productName:'Shop '+store.channel,shippingCount:1,orderPrice:5000}]})
+  }
+  return Response.json({code:200,data:rows})
+ })
+ async function invoke(body){
+  const res={setHeader(){},status(n){this.code=n;return this},json(payload){this.body=payload}}
+  await handler({method:'POST',body,headers:{origin:'https://www.noeulcl.com','content-type':'application/json',authorization:'Bearer '+'x'.repeat(32)}},res)
+  for(const store of stores)for(const value of [store.key,store.secret])assert.ok(!JSON.stringify(res.body).includes(value))
+  return res
+ }
+ for(const {channel,...credentials} of stores){
+  const result=await invoke({action:'test',channel:1,...credentials})
+  assert.equal(result.body.count,1)
+  const entry={token:result.body.token,host:result.body.host,connectionId:'shop-'+channel,name:'Shop '+channel,provider:1}
+  prefs=withConnection(prefs,channel,entry)
+ }
+ assert.equal(prefs.websites.length,2)
+ touched.length=0
+ const actions=stores.map(({channel})=>({action:'sync',channel,connectionId:'shop-'+channel}))
+ const synced=await Promise.all(actions.map(invoke))
+ assert.deepEqual(touched.sort(),[1,6,7])
+ assert.deepEqual(synced.map(r=>r.body.rows.map(x=>[x.channel,x.num,x.product])),stores.map(s=>[[s.channel,'100','Shop '+s.channel]]))
+ assert.deepEqual((await invoke({...actions[1],connectionId:'shop-7'})).body,{error:'settings'})
+})

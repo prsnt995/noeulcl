@@ -294,3 +294,10 @@ dialog.ops{width:min(940px,96vw);max-height:90svh;color:#192941}
 .apiHealth.wait{color:#764600;background:#fff1cc}
 
 .deviceLogin{margin:16px 0;padding:12px 15px;border:1px solid #dfdbd6;border-radius:10px}.deviceLogin p{margin:0;font-size:13px;line-height:1.6}.deviceLogin button{margin-top:10px;width:100%}
+#apiOverview:not([hidden]){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+#apiOverview button{flex-shrink:0}
+#apiOverview .addStore{border-color:#bed2f7;color:#204d9c;background:#eef4ff;font-weight:700}
+.moreStores{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.moreStores button{flex:1 1 150px;justify-content:center;min-height:38px}
+.quickStores p{font-size:13px;margin:7px 0 12px;color:#505f73;line-height:1.55}
+@media(max-width:520px){.quickStores .connectChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.moreStores button{flex-basis:100%}}
