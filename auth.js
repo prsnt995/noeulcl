@@ -112,6 +112,22 @@ export async function signInWorkspace(credentials){
  if(error)throw error
 }
 
+
+export async function registerWorkspace(email,password){
+ if(!client||!isNoeulProduction(location.origin)||!email||password.length<8)throw Error('registration')
+ const {data,error}=await client.auth.signUp({email,password,options:{emailRedirectTo:location.origin+'/'}})
+ if(error){
+  if(error.status===429)throw Error('wait')
+  throw Error('registration')
+ }
+ if(data.session){
+  sessionStorage.noeulLogin='yes'
+  location.replace('/')
+  return true
+ }
+ return false
+}
+
 export async function isClAdmin(){
  if(!user||!cloud)return false
  const {data,error}=await client.rpc('cl_admin_status')

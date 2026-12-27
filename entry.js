@@ -1,4 +1,4 @@
-import {cloud,authenticate,signInWorkspace,billing} from './cloud.js'
+import {cloud,authenticate,signInWorkspace,registerWorkspace,billing} from './cloud.js'
 
 const pricingPath=location.pathname==='/pricing'||location.pathname==='/pricing/'
 const adminPath=location.pathname==='/admin'||location.pathname==='/admin/'
@@ -28,9 +28,37 @@ async function submit(credentials){
   busy(false)
  }
 }
-form.onsubmit=event=>{
+const register=form.querySelector('#register')
+const title=form.querySelector('h1'),mainAction=form.querySelector('.primary')
+const originalTitle=title.textContent
+let signingUp=false
+register.hidden=adminLogin
+function changeMode(active){
+ signingUp=active
+ title.textContent=active?'회원가입':originalTitle
+ mainAction.textContent=active?'인증 메일 받기':'로그인'
+ register.textContent=active?'이미 계정이 있으신가요? 로그인':'처음이신가요? 회원가입'
+ password.autocomplete=active?'new-password':'current-password'
+ password.minLength=active?8:0
+ password.placeholder=active?'비밀번호 8자 이상':'비밀번호를 입력해 주세요'
+ google.lastChild.textContent=active?'Google로 가입하기':'Google로 로그인'
+ message.textContent=''
+}
+register.onclick=()=>{password.value='';changeMode(!signingUp)}
+form.onsubmit=async event=>{
  event.preventDefault()
- submit({email:form.querySelector('#email').value.trim(),password:password.value})
+ const email=form.querySelector('#email').value.trim()
+ if(!signingUp){submit({email,password:password.value});return}
+ busy(true)
+ message.textContent='인증 메일을 요청하고 있습니다.'
+ try{
+  if(await registerWorkspace(email,password.value))return
+  password.value=''
+  changeMode(false)
+  message.textContent='가입 인증 메일을 확인해 주세요. 이미 가입하셨다면 로그인해 주세요.'
+ }catch(err){
+  message.textContent=err.message==='wait'?'잠시 후 다시 요청해 주세요.':'가입 요청에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.'
+ }finally{busy(false)}
 }
 google.onclick=()=>submit()
 
@@ -45,13 +73,14 @@ async function showPricing(plan){
  pricing(plan)
 }
 async function openWorkspace(){
+ const codeCallback=new URLSearchParams(location.search).has('code')
  busy(true)
  try{
   await authenticate()
  }catch{
   sessionStorage.removeItem('noeulLogin')
   history.replaceState(null,'','/')
-  message.textContent='다시 로그인해주세요.'
+  message.textContent=codeCallback?'인증 후 원래 창에서 이메일과 비밀번호로 로그인해 주세요.':'다시 로그인해주세요.'
   busy(false)
   return
  }
