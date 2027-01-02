@@ -1,5 +1,6 @@
-import {billing,profitReport,costKey,alertCandidates,linkWingClaims,lineCodes,suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,storeOverview,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergeImport,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
+import {billing,profitReport,costKey,alertCandidates,linkWingClaims,lineCodes,suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergeImport,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
+import {readyToPack,pickingList,pendingClaim,renewalState} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -31,17 +32,37 @@ const options=(arr,v)=>arr.map((s,i)=>`<option value="${i}" ${i==v?'selected':''
 const demo=()=>Array.from({length:54},(_,i)=>({
  id:crypto.randomUUID(),mode:i%3===1?2:1,channel:i%5,date:day(Math.floor(i/4)),num:'NO-'+day(Math.floor(i/4)).slice(2).replaceAll('-','')+'-'+(528-i),
  product:['소프트 케이블 니트','데일리 와이드 데님','클래식 미니 숄더백','울 블렌드 가디건','코튼 오버핏 셔츠','플리츠 롱 스커트'][i%6],
- option:['오트밀 / FREE','중청 / M','블랙','로즈 / S','아이보리 / L','차콜 / M'][i%6],
+ sku:'D-'+(101+i%6),option:['오트밀 / FREE','중청 / M','블랙','로즈 / S','아이보리 / L','차콜 / M'][i%6],
  person:['김지우','모먼트','이수빈','박하은','오브제','윤서연'][i%6],price:[39000,42800,29000,56000,32000,38900][i%6],qty:1,status:[0,1,2,6,3,8,0,4,3,2,1,0,3,3,2,3,3,0,2,3,3,1,3,3][i%24],history:[]}))
 let area=cloud?'cloud':localStorage.area==='local'?'local':'demo',orders=[],mode=0,tab=-1,group=0,page=0,shown=[]
 const names=['전체 주문','신규 주문','배송 관리','처리 대기','취소 관리','반품 관리','교환 관리','환불 관리']
 const groups=[states.map((_,i)=>i),[0],[1,2,3],[4,6,8,10,11,12,15],[4,5,14],[6,7],[8,9],[12,13]]
+names.push('처리할 요청','출고 대기','전체 클레임')
+groups.push([],[],[4,5,6,7,8,9,14])
 const pageSize=50
 const dialog=$('dialog')
 function toast(s){$('output').textContent=s;$('output').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('output').hidden=true,3300)}
 function scope(){return channelScope(channels,orders,area,prefs,mode,tab)}
 function reset(){page=0;$('#query').value='';$('#status').value='-1';$('#period').value=0;render()}
-function go(i){group=i;reset()}
+let view='orders',focusOrder=null
+const picked=new Set()
+function go(i){
+ view=i===9?'pack':i===7?'refunds':[4,5,6,8,10].includes(i)?'claims':'orders'
+ group=i
+ focusOrder=null
+ picked.clear()
+ if(view==='pack'&&mode===2)mode=1
+ reset()
+}
+function changeDesk(next){
+ wideList(false)
+ if(next==='revenue'||next==='channels'){
+  view=next;group=0
+  if(next==='revenue'&&mode===2)mode=1
+  picked.clear();render()
+ }else go(({pack:9,claims:8,refunds:7,orders:0})[next]??0)
+ window.scrollTo(0,0)
+}
 async function load(){
  prefs=(cloud?await preferences():JSON.parse(localStorage.getItem('prefs-'+area)||'null'))||{}
  registerSites()
@@ -56,15 +77,30 @@ $('#search').insertAdjacentHTML('afterbegin',icon(9))
 $('#export').insertAdjacentHTML('afterbegin',icon(8))
 $('#storage').insertAdjacentHTML('afterbegin',icon(7))
 $('#add').innerHTML=icon(11)+'주문 등록'
-function picture(p){
+function picture(p,option=''){
+ p=String(p||'')
  let j=['니트','데님','백','가디건','셔츠','스커트'].findIndex(t=>p.includes(t))
+ if(j<0&&/팬츠|바지|슬랙스|청바지/.test(p))j=1
  if(j<0)return '<span style="padding:11px;background:#f2f4f7;border-radius:8px">'+icon(1)+'</span>'
- const color=['#c9ac8a','#547393','#333135','#c78086','#e2d9c7','#656476'][j]
- return `<svg viewBox="0 0 48 48" style="background:${['#f3eee8','#e9edf2','#ebe8e4','#faeeee','#eeeae7','#edecef'][j]}"><g fill="${color}" stroke="#0002" stroke-width=".8">${j===1?'<path d="M14 5H34L39 43H26L24 17L22 43H9Z"/><path d="M14 9H34M24 9v7" fill="none"/>':j===2?'<path d="M14 24Q24 -6 34 24" fill="none" stroke="#383739" stroke-width="3"/><rect x="8" y="19" width="32" height="20" rx="6"/><path d="M9 23Q24 32 39 23" fill="none" stroke="#fff5"/><rect x="22" y="26" width="4" height="4" fill="#d2b177"/>':j===5?'<path d="M15 8H33L42 39Q24 44 6 39Z"/>':'<path d="M18 6Q24 14 30 6L38 10L45 35L38 38L33 22L34 41H14L15 22L10 38L3 35L10 10Z"/><path d="M18 6Q24 19 30 6M15 37H33M15 22L14 12M33 22L34 12" fill="none"/>'+(j===3||j===4?'<path d="M24 13V40" stroke="#fff9" stroke-dasharray="2 3" stroke-width="2"/>':'')}</g></svg>`
+ const swatches=[['블랙|검정','#333640'],['브라운|갈색','#68493b'],['아이보리|크림','#ded3bf'],['흰색|화이트','#ebeae6'],['진청|네이비','#243d56'],['연청','#93aec9'],['중청','#55789b'],['카키','#797c62'],['베이지','#c6ae8c'],['그레이|회색','#999b9f']]
+ const swatch=swatches.find(([pattern])=>new RegExp(pattern).test(option))
+ if(j===1){
+  const hue=swatch?.[1]||'#537698',bottom=/부츠컷/.test(p)?'L40 43H26L24 17L22 43H8L12 30':'L39 43H26L24 17L22 43H9'
+  return '<svg viewBox="0 0 48 48" role="img" aria-label="팬츠 구분 아이콘" style="background:'+hue+'18"><path d="M14 5Q24 7 34 5L36 14'+bottom+'L12 14Z" fill="'+hue+'" stroke="#17203429"/><path d="M14 8Q24 10 34 8M20 9Q18 15 13 15M28 9Q30 15 35 15M24 9V16M17 16L13 42M31 16L35 42" fill="none" stroke="#ffffff66" stroke-width=".85"/></svg>'
+ }
+ const color=swatch?.[1]||['#c9ac8a','#547393','#333135','#c78086','#e2d9c7','#656476'][j]
+ return `<svg viewBox="0 0 48 48" style="background:${['#f3eee8','#e9edf2','#ebe8e4','#faeeee','#eeeae7','#edecef'][j]}"><g fill="${color}" stroke="#0002" stroke-width=".8">${j===2?'<path d="M14 24Q24 -6 34 24" fill="none" stroke="#383739" stroke-width="3"/><rect x="8" y="19" width="32" height="20" rx="6"/><path d="M9 23Q24 32 39 23" fill="none" stroke="#fff5"/><rect x="22" y="26" width="4" height="4" fill="#d2b177"/>':j===5?'<path d="M15 8H33L42 39Q24 44 6 39Z"/>':'<path d="M18 6Q24 14 30 6L38 10L45 35L38 38L33 22L34 41H14L15 22L10 38L3 35L10 10Z"/><path d="M18 6Q24 19 30 6M15 37H33M15 22L14 12M33 22L34 12" fill="none"/>'+(j===3||j===4?'<path d="M24 13V40" stroke="#fff9" stroke-dasharray="2 3" stroke-width="2"/>':'')}</g></svg>`
 }
 const buttons=(arr,current)=>arr.map((s,i)=>`<button data-i="${i}" class="${current===i?'active':''}">${s}</button>`).join('')
 function bind(id,fun){$(id).onclick=e=>{const b=e.target.closest('[data-i]');if(b)fun(+b.dataset.i)}}
-bind('#nav',go);bind('#cards',go);bind('#modes',i=>{mode=i;reset()});bind('#tabs',i=>{tab=i;page=0;render()})
+bind('#queueTabs',go)
+bind('#modes',i=>{mode=i;if(mode===2&&['pack','revenue'].includes(view))return go(0);reset()})
+$('#market').onchange=e=>{tab=+e.target.value;page=0;render()}
+function buyerLabel(o){
+ const name=Array.from(String(o.person||'').trim())
+ if(o.mode!==1||name.length<2||name.includes('*'))return esc(name.join(''))
+ return esc(name[0]+'*'+(name.length>2?name.at(-1):''))
+}
 function phoneFor(o){return o.phone||o.shippingLabel?.phone||''}
 function codesFor(o,x){return lineCodes(x,o.channel,prefs.inventory||[])}
 function orderCodes(o){return [...new Set(orderLines(o).flatMap(x=>codesFor(o,x)))].join(' · ')}
@@ -79,12 +115,12 @@ function quickItems(o){
  return `<div class="quickItems" title="${esc(itemSummary(o))}"><strong>${esc(orderLines(o).map(x=>codesFor(o,x)[0]).filter(Boolean).join(" / "))} ${esc(short)}</strong><span>${esc(options)}</span><b>${esc(o.qty)}개</b></div>`
 }
 function packing(o){
- return orderLines(o).map(x=>`<div class="product packing">${picture(x.product)}<div><strong>${esc(x.product)}</strong>${codesFor(o,x).length?'<small class="productCode">'+esc(codesFor(o,x).join(" · "))+"</small>":""}<small>${esc(x.size?'사이즈 '+x.size:'옵션 / 사이즈')}${x.option?' · '+esc(x.option):x.size?'':' · 미제공'}</small></div><b>${esc(x.qty)}개</b></div>`).join('')
+ return orderLines(o).map(x=>`<div class="product packing">${picture(x.product,x.option)}<div><strong>${esc(x.product)}</strong>${codesFor(o,x).length?'<small class="productCode">'+esc(codesFor(o,x).join(" · "))+"</small>":""}<small>${esc(x.size?'사이즈 '+x.size:'옵션 / 사이즈')}${x.option?' · '+esc(x.option):x.size?'':' · 미제공'}</small></div><b>${esc(x.qty)}개</b></div>`).join('')
 }
 let salesRange=7
 function drawSales(base,source){
  const panel=$('#salesPanel')
- panel.hidden=group!==0||mode===2
+ panel.hidden=view!=='revenue'||mode===2
  $('#earnings').hidden=panel.hidden
  if(panel.hidden)return
  const data=salesSeries(base,day(),salesRange)
@@ -124,47 +160,49 @@ function render(){
  $('#googleEntry').classList.toggle('avatar',cloud)
  $('#googleEntry').setAttribute('aria-label',cloud?'내 프로필':'Google 로그인')
  $('#workspace').textContent={demo:'체험 모드',local:'내 기기',cloud:'클라우드 계정'}[area]
- $('#crumb strong').textContent=group?names[group]:'주문 관리'
  $('#account').textContent={demo:'체험 모드',local:'내 기기',cloud:prefs.name||user?.email||'내 계정'}[area]+' ⌄'
- $('#title').textContent=group?names[group]:'통합 주문 관리'
  $('#modes').innerHTML=buttons(modes,mode)
- const {available,visible,scoped:base,tab:selected}=scope()
+ const {available,scoped:base,tab:selected}=scope()
+ if(tab!==selected){page=0;tab=selected}
  const source=selected<0?'전체 채널':channels[selected]
  drawSales(base,source)
- $('#sourceName').textContent=source
  $('#refundNote').hidden=group!==7
  const warnings=$('#feedWarnings')
  warnings.innerHTML=[...claimFeeds].filter(([i,s])=>available.includes(i)&&(selected<0||i===selected)&&connection(i)?.token&&s.id===connection(i)?.connectionId)
   .map(([i,s])=>(s.partial?'<p>'+esc(channels[i])+' · 일부 클레임 조회 실패. 출고 전 판매자 센터에서 확인하세요.</p>':'')+
   (s.missing.length?'<details><summary>'+esc(channels[i])+' · 주문과 연결되지 않은 요청 '+s.missing.length+'건 · 판매자 센터에서 확인</summary>'+s.missing.map(c=>'<p>'+esc(c.orderNumber+' · '+c.product+' · '+claimText(c))+'</p>').join('')+'</details>':'')).join('')
  warnings.hidden=!warnings.innerHTML
- $('#sourceInfo').textContent=area==='demo'?'체험 데이터':selected<0?available.length+'개 채널 · '+visible.length+'건':connectionInfo(selected)
- $('#connections').textContent='채널 관리 · 스토어 추가'
- $('#connections').onclick=()=>$('#shops').click()
- if(tab!==selected){tab=selected;page=0}
  paintHealth()
  paintTools()
  $('#add').disabled=!available.length
  $('#add').title=available.length?'':'채널 관리에서 먼저 사이트를 추가하세요'
- const inGroup=(o,i)=>groups[i].includes(o.status)||(i===7&&(o.refundedAmount>0||o.marketClaims?.some(c=>c.refunded!=null)||o.claimAttempts?.some(a=>a.decision==='refund')))||(o.marketClaims||[]).some(c=>groups[i].includes(c.status))
+ const inGroup=(o,i)=>i===8?pendingClaim(o):i===9?readyToPack(o):groups[i].includes(o.status)||(i===7&&(o.refundedAmount>0||o.marketClaims?.some(c=>c.refunded!=null)||o.claimAttempts?.some(a=>a.decision==='refund')))||(o.marketClaims||[]).some(c=>groups[i].includes(c.status))
  const sets=groups.map((g,i)=>base.filter(o=>inGroup(o,i)))
- $('#nav').innerHTML='<small>주문 관리</small>'+buttons(names.map((s,i)=>icon(i)+s+'<em>'+sets[i].length+'</em>'),group).replace('<button data-i="4"','<hr><small>클레임</small><button data-i="4"')
- $('#cards').innerHTML=names.slice(0,4).map((s,i)=>`<button data-i="${i}" class="${group===i?'active':''}">${s}<strong>${sets[i].length}<span>건</span></strong><i style="${tone([0,1,2,5][i])}">${icon(i)}</i>${bars(sets[i])}</button>`).join('')
  const all=sets[group]
- const totals=visible.filter(o=>inGroup(o,group))
- $('#tabs').innerHTML=available.length?[-1,...available].map(i=>`<button data-i="${i}" class="${tab===i?'active':''}">${i===-1?'전체':brand(i)+esc(channels[i])}<em>${i===-1?totals.length:totals.filter(o=>o.channel===i).length}</em></button>`).join(''):'<button id="chooseSite">＋ 채널 추가</button>'
- if(!available.length)$('#chooseSite').onclick=()=>$('#shops').click()
+ renderDesk(base,sets,available)
  const q=$('#query').value.trim().toLowerCase(),st=+$('#status').value,d=+$('#period').value
- shown=all.filter(o=>(tab<0||o.channel===tab)&&(st<0||o.status===st||o.marketClaims?.some(c=>c.status===st))&&(!d||o.date>=day(d-1)&&o.date<=day())&&[o.num,o.orderNumber,orderCodes(o),...(o.marketClaims||[]).flatMap(c=>[c.id,c.reason,c.replacement,c.tracking]),o.product,o.person,phoneFor(o),o.tracking,o.option,o.size,o.alias,o.claim?.tracking,o.claim?.reason,o.claim?.replacement].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date))
+ shown=all.filter(o=>(tab<0||o.channel===tab)&&(st<0||o.status===st||o.marketClaims?.some(c=>c.status===st))&&(!d||o.date>=day(d-1)&&o.date<=day())&&(!q||[o.num,o.orderNumber,itemSummary(o),...(o.marketClaims||[]).flatMap(c=>[c.id,c.reason,c.replacement,c.tracking]),o.product,o.person,phoneFor(o),o.tracking,o.option,o.size,o.alias,o.claim?.tracking,o.claim?.reason,o.claim?.replacement].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date))
  page=Math.min(page,Math.max(0,Math.ceil(shown.length/pageSize)-1))
  $('#export').disabled=!shown.length
- $('#list').innerHTML=shown.slice(page*pageSize,page*pageSize+pageSize).map((o,i)=>`<tr data-id="${page*pageSize+i}"><td><b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+(([0,3].includes(o.channel)||[0,3].includes(connection(o.channel)?.provider))?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${esc(o.person)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4,4][o.status])}">${states[o.status]}</span>${claimOrigin(o)}</td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
+ const current=shown.slice(page*pageSize,page*pageSize+pageSize)
+ $('#list').innerHTML=current.map((o,i)=>`<tr data-id="${page*pageSize+i}"><td>${pickControl(o)}<b>${esc(o.orderNumber||o.num)}</b>${o.orderNumber&&o.orderNumber!==o.num?'<small>'+(([0,3].includes(o.channel)||[0,3].includes(connection(o.channel)?.provider))?'상품주문 ':'배송번호 ')+esc(o.num)+'</small>':''}<small>${esc(o.date.replaceAll('-','.'))}</small></td><td>${brand(o.channel)} &nbsp;${esc(channels[o.channel])}</td><td>${quickItems(o)}<div class="expandedItems">${packing(o)}</div></td><td><span class="who">${buyerLabel(o)}</span><small>${modes[o.mode]}</small><small class="phone">☎ ${maskedPhone(phoneFor(o))}</small></td><td>${fmt(o.price)}원</td><td><span class="tag" style="${tone([0,1,2,3,4,4,5,5,2,3,1,1,5,5,4,4][o.status])}">${states[o.status]}</span>${claimOrigin(o)}</td><td><button aria-label="주문 상세">${icon(10)}</button></td></tr>`).join('')||'<tr><td colspan="7" style="text-align:center;padding:50px">표시할 주문이 없습니다.</td></tr>'
  $('footer').innerHTML=`총 ${shown.length}건 · 페이지당 50건<div class="actions"><button data-i="-1" ${page?'':'disabled'}>이전</button>${page+1} / ${Math.ceil(shown.length/pageSize)||1}<button data-i="1" ${(page+1)*pageSize>=shown.length?'disabled':''}>다음</button></div>`
+ renderInspector(current)
 }
 bind('footer',i=>{page+=i;render()})
-$('#list').onclick=e=>{let row=e.target.closest('tr[data-id]');if(row)edit(shown[row.dataset.id])}
+$('#list').onclick=e=>{
+ const row=e.target.closest('tr[data-id]')
+ if(!row)return
+ const order=shown[row.dataset.id]
+ if(view==='orders'||e.target.closest('button'))return edit(order)
+ if(view==='pack'){
+  if(picked.has(order.id))picked.delete(order.id)
+  else picked.add(order.id)
+ }else focusOrder=order.id
+ renderInspector(shown.slice(page*pageSize,page*pageSize+pageSize))
+}
 for(let id of ['#status','#period','#query'])$(id).oninput=()=>{page=0;render()}
-$('#reset').onclick=()=>{tab=-1;go(0)}
+$('#reset').onclick=()=>{tab=-1;reset()}
 function open(title,html){
  dialog.classList.remove('ops')
  dialog.innerHTML='<div class="row"><h2>'+title+'</h2><button aria-label="닫기">'+icon(4)+'</button></div>'+html
@@ -827,11 +865,13 @@ function previewLabel(o,d){
 }
 
 function bars(rows){
- const counts=Array.from({length:7},(_,i)=>{const date=day(6-i);return rows.filter(o=>o.date===date).length})
+ const dates=new Map(Array.from({length:7},(_,i)=>[day(6-i),0]))
+ for(const o of rows)if(dates.has(o.date))dates.set(o.date,dates.get(o.date)+1)
+ const counts=[...dates.values()]
  return '<div class="bars" title="최근 7일 · '+counts.join(' / ')+'건">'+counts.map(n=>'<b style="height:'+Math.max(2,Math.round(n*32/Math.max(1,...counts)))+'px"></b>').join('')+'</div>'
 }
-$('#quick').onclick=()=>operations('pack')
-$('#quick').textContent='출고 · 회수 관리'
+$('#quick').onclick=()=>changeDesk('pack')
+$('#quick').textContent='출고 · 배송'
 $('#operations').onclick=()=>operations('pack')
 $('#fold').onclick=()=>document.body.classList.toggle('folded')
 const fitDesktop=matchMedia('(min-width:1000px)')
@@ -851,7 +891,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.open)wideLi
 
 document.addEventListener('keydown',e=>{
  if(dialog.open)return
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#query').focus()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(['revenue','channels'].includes(view))go(0);$('#query').focus()}
 })
 
 function connectedSites(){return Array.isArray(prefs.websites)?prefs.websites:[]}
@@ -892,17 +932,7 @@ function healthDetail(i){
 }
 function paintHealth(){
  if(area!=='cloud'||location.protocol!=='https:')return
- const active=activeChannels()
- const channelsToShow=tab<0?[...hostedChannels,...connectedSites().flatMap((s,j)=>s.manual?[]:[j+6])]:[tab]
- const holder=$('#apiOverview')
- if(holder){
-  holder.hidden=tab>=0&&(!hostedChannels.includes(tab)&&tab<6||connection(tab)?.manual)
-  const ids=tab<0?storeOverview(active,channelsToShow):channelsToShow
-  const left=holder.scrollLeft
-  holder.innerHTML='<button type="button" class="addStore">＋ 스토어 추가</button>'+ids.map(i=>'<button type="button">'+esc(channels[i])+' '+healthBadge(i)+'</button>').join('')
-  holder.scrollLeft=left
-  holder.onclick=e=>{if(e.target.closest('button'))$('#shops').click()}
- }
+ if(view==='channels')drawStores()
  for(const el of document.querySelectorAll('[id^=webState]')){
   const i=Number(el.id.slice(8))
   if(Number.isInteger(i))el.innerHTML=healthDetail(i)
@@ -1163,7 +1193,7 @@ function siteForm(existing,initial){
     const next=[sample,...orders]
     localStorage.setItem('orders-demo',JSON.stringify(next))
     orders=next
-    tab=channel;mode=group=0;page=0
+    tab=channel;mode=group=0;page=0;view='orders'
     render();$('#shops').click()
     dialog.scrollTop=dialog.scrollHeight
    }catch{msg.textContent='저장 실패';test.disabled=false}
@@ -1479,11 +1509,11 @@ function manualSite(){
   }catch{f.lastElementChild.textContent='저장 실패';f.querySelector('button').disabled=false}
  }
 }
-function operations(view='pack'){
+function operations(view='pack',selection){
  const stock=prefs.inventory||[], balances=availableStock(stock,orders)
  const cfg=prefs.dispatch||{}
  const sales=orders.filter(o=>o.mode===1)
- const active=sales.filter(o=>[0,1].includes(o.status)&&!o.fulfillment&&!o.marketClaims?.some(c=>c.pending))
+ const active=sales.filter(o=>readyToPack(o)&&(!selection||selection.has(o.id)))
  const sent=sales.filter(o=>o.fulfillment&&[2,3].includes(o.status))
  const returns=sales.filter(o=>[6,7,8,9].includes(o.status))
  const menu={pack:'출고 준비',cj:'CJ CNPLUS',stock:'상품 매칭 · 재고',send:'송장 등록',pickup:'회수 관리',setup:'택배사 설정'}
@@ -1629,6 +1659,10 @@ function operations(view='pack'){
    const lines=orderLines(o).map(l=>{const s=findSku(variantKey(o.channel,l));return s?esc(s.sku)+' · '+(balances.get(s.sku)<l.qty?'재고 부족':'재고 '+balances.get(s.sku)):'상품 매칭 필요'})
    return `<div class="opsLine"><input type="checkbox" aria-label="주문 선택 ${i+1}">${card(o)}<div><small>${lines.join('<br>')}</small>${courier(o.carrier)}</div><input placeholder="송장번호" maxlength="35" value="${esc(o.tracking)}"></div>`
   }).join('')||empty}`
+  if(selection){
+   work.querySelector('p').textContent='선택한 주문 '+active.length+'건 · 택배사와 발급받은 송장번호를 확인하세요. 판매처 전송은 별도입니다.'
+   for(const box of work.querySelectorAll('.opsLine input[type=checkbox]'))box.checked=true
+  }
   $('#sources').onclick=()=>$('#shops').click()
   $('#printLabels').onclick=()=>$('#shipping').click()
   $('#dispatch').onclick=()=>{
@@ -1677,6 +1711,7 @@ function operations(view='pack'){
 function drawProfit(base,data,source){
  const start=data[0].date+(salesRange===12?'-01':'')
  const report=profitReport(base,prefs.profit,start,day())
+ drawRevenue(base,report,start)
  const total=$('#netSales')
  total.textContent=report.count?fmt(report.profit)+'원':'—'
  total.classList.toggle('loss',report.profit<0)
@@ -1865,3 +1900,256 @@ $('#soundOpen').onclick=()=>{
   }catch{btn.disabled=false;toast('기기 알림 설정을 확인해 주세요.')}
  }
 }
+
+// The six work areas share the existing order editor, sync state and seller permissions.
+const deskNames={orders:'통합 주문',pack:'출고 · 배송',claims:'취소 · 반품 · 교환',refunds:'환불 관리',revenue:'매출 · 이익',channels:'판매처 연동'}
+const deskIcons={orders:0,pack:2,claims:5,refunds:7,revenue:12,channels:13}
+paths.push('M3 3v18h18 M7 16l5-6 4 3 5-8 M16 5h5v5','M4 4h16v16H4z M4 10h16 M10 10v10')
+function deskButton(key,label,n){
+ return `<button data-desk="${key}" ${view===key?'class="active" aria-current="page"':''}>${icon(deskIcons[key])}${label}${n==null?'':'<em>'+fmt(n)+'</em>'}</button>`
+}
+function deskCard(title,value,detail,action='',chart=''){
+ return `<${action?'button '+action:'div'} class="deskCard"><span>${title}</span>${action?'<i>↗</i>':''}<strong>${value}</strong>${chart}<small>${detail}</small></${action?'button':'div'}>`
+}
+function renderDesk(base,sets,available){
+ const ordersView=view==='orders',sales=view==='revenue',stores=view==='channels',dual=!ordersView&&!sales&&!stores
+ document.body.dataset.view=view
+ $('#title').textContent=deskNames[view]
+ $('#crumb strong').textContent=deskNames[view]
+ $('#deskGrid').hidden=sales||stores
+ $('#deskGrid').classList.toggle('split',dual)
+ $('#inspector').hidden=!dual
+ $('#storeBoard').hidden=!stores
+ $('#revenueBoard').hidden=!sales
+ $('#cards').hidden=!ordersView
+ $('#modes').hidden=stores
+ $('#wideList').hidden=dual
+ if(!ordersView)wideList(false)
+ $('#quick').hidden=!ordersView
+ $('#export').hidden=sales||stores
+ $('#add').hidden=!ordersView
+ const marketOptions='<option value="-1">전체 판매처</option>'+available.map(i=>`<option value="${i}">${esc(channels[i])}</option>`).join('')
+ $('#market').innerHTML=marketOptions
+ $('#market').value=String(tab)
+ const actions=$('#deskActions')
+ actions.hidden=ordersView
+ actions.innerHTML=sales?'<select aria-label="매출 판매처" id="reportMarket">'+marketOptions+'</select><button data-act="cost" class="primary">원가 · 정산 입력</button>':
+ stores?'<button data-act="allSync" '+(activeChannels().length&&location.protocol==='https:'&&cloud?'':'disabled')+'>전체 동기화</button><button data-act="settings" class="primary">＋ 판매처 추가</button>':
+ view==='pack'?'<button data-act="labels">송장 관리</button><button data-act="ops" class="primary">출고 · 회수 도구</button>':
+ view==='claims'?'<button data-act="pickup">회수 관리</button><button data-desk="refunds">환불 관리 →</button>':'<button data-desk="claims">← 취소 · 반품 · 교환</button>'
+ if(sales){
+  $('#reportMarket').value=String(tab)
+  $('#reportMarket').onchange=e=>{tab=+e.target.value;page=0;render()}
+ }
+ const countByKey={orders:base.length,pack:sets[9].length,claims:sets[8].length}
+ $('#nav').innerHTML='<small>주문 관리</small>'+Object.entries(deskNames).map(([k,label])=>
+  (k==='revenue'?'<small>운영 도구</small>':'')+deskButton(k,label,countByKey[k])).join('')
+ const connected=activeChannels()
+ $('#storeSwitch').innerHTML=icon(13)+'<span>'+esc(tab===-1?'전체 판매처':channels[tab])+'</span>'+icon(10)
+ $('#storeSwitch').onclick=()=>changeDesk('channels')
+ $('#storeRail').innerHTML=connected.length?'<small>연결된 판매처</small>'+connected.map(i=>`<button data-market="${i}">${brand(i)}<span>${esc(channels[i])}</span></button>`).join(''):''
+ const due=connected.filter(i=>renewal(i)?.due)
+ $('#renewalNotice').hidden=stores||!due.length
+ $('#renewalNotice').textContent='등록한 인증 일정 확인 필요 · '+due.length+'곳   →'
+ $('#renewalNotice').onclick=()=>changeDesk('channels')
+ if(stores&&!(area==='cloud'&&location.protocol==='https:'))drawStores()
+ if(ordersView){
+  const today=salesSeries(base,day(),7).at(-1)
+  const recent=base.filter(o=>o.date===day()),newCount=sets[9].filter(o=>o.status===0).length
+  const yesterday=base.filter(o=>o.date===day(1)).length
+  const dif=recent.length-yesterday
+  $('#cards').innerHTML=deskCard('오늘 주문',fmt(recent.length)+'<span>건</span>',dif?'어제보다 '+fmt(Math.abs(dif))+'건 '+(dif>0?'증가':'감소'):'어제와 동일','data-act="today"',bars(base))+
+   deskCard('출고 대기',fmt(sets[9].length)+'<span>건</span>','신규 '+newCount+'건 · 배송 준비 '+(sets[9].length-newCount)+'건','data-desk="pack"',bars(sets[9]))+
+   deskCard('처리할 클레임',fmt(sets[8].length)+'<span>건</span>','취소 · 반품 · 교환 요청','data-desk="claims"',bars(sets[8]))+
+   (mode===2?deskCard('처리 대기',sets[3].length+'건','결제 · 클레임 · 보류','data-act="waiting"'):
+   deskCard('오늘 매출','₩'+fmt(today.value),'판매 '+fmt(today.count)+'건 · 주문일 기준','data-desk="revenue"'))
+ }
+ const tabs=view==='claims'?[8,4,5,6,10]:view==='pack'?[9]:view==='refunds'?[7]:[0,1,2,3,8]
+ $('#queueTabs').innerHTML=tabs.map(i=>`<button data-i="${i}" class="${i===group?'active':''}">${i===8&&ordersView?'클레임':names[i]} <b>${fmt(sets[i].length)}</b></button>`).join('')+
+  (view==='pack'?'<button data-act="send">송장 등록 대기</button>':'')+
+  (ordersView||view==='pack'?'<button class="endTab" data-act="settings">＋ 판매처</button>':'')
+}
+function pickControl(o){
+ if(view!=='pack')return ''
+ return `<input type="checkbox" class="pickBox" aria-label="${esc(o.orderNumber||o.num)} 선택" ${picked.has(o.id)?'checked':''}>`
+}
+function renderInspector(rows){
+ const panel=$('#inspector')
+ if(panel.hidden)return
+ const visible=new Set(rows.map(o=>o.id))
+ for(const id of picked)if(!visible.has(id))picked.delete(id)
+ if(!visible.has(focusOrder))focusOrder=rows[0]?.id
+ for(const row of $('#list').querySelectorAll('[data-id]')){
+  const record=shown[row.dataset.id]
+  const chosen=view==='pack'?picked.has(record.id):focusOrder===record.id
+  row.classList.toggle('chosen',chosen)
+  const check=row.querySelector('.pickBox')
+  if(check)check.checked=chosen
+  else{
+   row.tabIndex=0
+   row.onkeydown=e=>{if(e.target===row&&e.key==='Enter')row.click()}
+  }
+ }
+ if(view==='pack'){
+  const chosen=rows.filter(o=>picked.has(o.id))
+  const result=pickingList(chosen,prefs.inventory)
+  panel.innerHTML=`<div class="deskHeading"><h2>피킹 목록</h2><button data-act="selectAll" ${rows.length?'':'disabled'}>${chosen.length===rows.length&&rows.length?'선택 해제':'현재 페이지 선택'}</button></div>
+   <div class="pickTotals"><div>주문<b>${chosen.length}건</b></div><div>옵션<b>${result?.rows.length??'—'}종</b></div><div>포장 수량<b>${result?fmt(result.quantity)+'개':'—'}</b></div></div>
+   ${!result?'<p>수량을 확인한 뒤 다시 선택해 주세요.</p>':result.rows.map(x=>`<div class="pickLine">${picture(x.product,x.option)}<div><small>${esc(channels[x.channel])} · ${esc(x.codes.join(' · ')||'품번 미제공')}</small><b>${esc(x.product)}</b><small>${esc([x.option,x.size].filter(Boolean).join(' / ')||'옵션 미제공')}</small></div><strong>${x.qty}개</strong></div>`).join('')}
+   <p>${chosen.length?'현재 페이지에서 선택한 주문만 포함됩니다. 송장과 재고를 확인한 뒤 출고하세요.':'목록에서 주문을 선택하면 옵션별로 포장 수량을 합산합니다.'}</p>
+   <button class="primary blockBtn" data-act="pack" ${chosen.length&&result?'':'disabled'}>선택 ${chosen.length}건 · 송장 입력</button>`
+  return
+ }
+ const o=rows.find(r=>r.id===focusOrder)
+ if(!o){panel.innerHTML='<h2>상세 내역</h2><p>선택한 조건에 맞는 요청이 없습니다.</p>';return}
+ const refund=view==='refunds'
+ const amount=o.refundedAmount>0?o.refundedAmount:o.status===13?o.claim?.refundAmount:null
+ const details=(o.marketClaims||[]).map(c=>'<li>'+esc(claimText(c))+'</li>').join('')
+ panel.innerHTML=`<div class="deskHeading"><h2>${refund?'환불 금액 확인':'요청 상세'}</h2>${brand(o.channel)}</div>
+  <p>${esc(channels[o.channel])} · ${esc(o.orderNumber||o.num)}</p>
+  ${packing(o)}
+  <dl><dt>주문 상태</dt><dd>${esc(states[o.status])}</dd><dt>주문 금액</dt><dd>${fmt(o.price)}원</dd>
+  ${refund?'<dt>확인된 환불액</dt><dd>'+(Number.isSafeInteger(amount)?fmt(amount)+'원':'판매처 확인 필요')+'</dd>':''}
+  ${o.claim?.reason?'<dt>요청 사유</dt><dd>'+esc(o.claim.reason)+'</dd>':''}
+  ${pickupNumber(o)?'<dt>회수 송장</dt><dd>'+esc(pickupNumber(o))+'</dd>':''}</dl>
+  ${details?'<h3>판매처 요청</h3><ul>'+details+'</ul>':''}
+  ${o.history?.length?'<h3>최근 진행 내역</h3><ul>'+o.history.slice(0,5).map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':''}
+  <p>${refund?'판매처 전송과 환불 완료는 별개입니다. 실제 환불 내역을 먼저 확인하세요.':'판매처 처리 상태와 택배 회수 여부를 먼저 확인하세요.'}</p>
+  <button class="primary blockBtn" data-act="review">주문 상세 · 처리 내역 확인</button>`
+}
+
+
+function drawRevenue(base,report,start){
+ const byStore=new Map()
+ const refunded=base.filter(o=>o.mode===1&&o.date>=start&&o.date<=day()).reduce((total,o)=>{
+  const paid=o.refundedAmount>0?o.refundedAmount:o.status===13?o.claim?.refundAmount:null
+  return total+(Number.isSafeInteger(paid)&&paid>0?paid:0)
+ },0)
+ let gross=0
+ for(const {o} of report.entries){
+  if(!Number.isFinite(o.price)||o.price<0)continue
+  gross+=o.price
+  byStore.set(o.channel,(byStore.get(o.channel)||0)+o.price)
+ }
+ const money=n=>'₩'+fmt(n)
+ const value=n=>report.count?money(n):'—'
+ $('#reportStats').innerHTML=deskCard('집계 매출',money(gross),'주문일 기준 · '+fmt(report.entries.length)+'건')+
+  deskCard('확인된 환불액',refunded?money(refunded):'—','주문일 기준 · 금액 확인 건만')+
+  deskCard('상품 원가',value(report.cost),'정산 계산 가능 '+report.count+'건')+
+  deskCard('예상 이익',value(report.profit),report.missing?'미입력·검토 필요 '+report.missing+'건 제외':'정산액에서 원가 차감')
+ $('#reportStores').innerHTML='<h2>판매처별 매출</h2><p>'+start+' ~ '+day()+'</p>'+
+  ([...byStore].sort((a,b)=>b[1]-a[1]).map(([i,n])=>{
+   const rate=gross?100*n/gross:0
+   return `<div class="storeSales"><div>${brand(i)}<span>${esc(channels[i])}</span><b>${money(n)}</b><small>${Number(rate.toFixed(1))}%</small></div><div class="meter"><i style="width:${rate}%"></i></div></div>`
+  }).join('')||'<p>집계된 매출이 없습니다.</p>')
+ const estimates=report.count>report.actual
+ $('#reportCosts').innerHTML=`<h2>이익 계산 내역</h2><div class="costSteps">${[
+   ['추정 수수료',estimates?money(report.fees):'—'],['추정 배송비',estimates?money(report.shipping):'—'],
+   ['정산액',value(report.net)],['− 상품 원가',value(report.cost)],['= 예상 이익',value(report.profit)]
+  ].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')}</div>
+  <p>집계 매출은 취소·반품·환불 상태를 제외한 주문 기준입니다. 확인된 환불액은 별도 표시하며, 추정 정산액에는 수수료와 배송비가 반영됩니다.</p>`
+}
+function renewal(i){
+ const id=connection(i)?.connectionId
+ return id&&connection(i)?.token?renewalState(prefs.renewals?.[id],day()):null
+}
+function editRenewal(i){
+ const id=connection(i)?.connectionId
+ if(!id||!connection(i)?.token)return
+ open('인증 일정 등록',`<p>${esc(channels[i])} · 판매처에서 확인한 갱신일을 입력하세요. 14일 전부터 노을CL에 표시됩니다. 자동 갱신되지는 않습니다.</p>
+ <form id="renewForm"><label class="wide">다음 인증일<input name="date" type="date" min="2000-01-01" max="2100-12-31" value="${renewal(i)?.date||''}"></label>
+ <small class="wide">날짜를 비우고 저장하면 알림이 해제됩니다.</small><button class="primary wide">저장</button></form>`)
+ $('#renewForm').onsubmit=async e=>{
+  e.preventDefault()
+  const f=e.target,date=f.elements.date.value
+  f.querySelector('button').disabled=true
+  try{
+   await updatePrefs(p=>{
+    if(connection(i)?.connectionId!==id||!connection(i)?.token)throw Error()
+    const renewals={...p.renewals}
+    if(date)renewals[id]=date
+    else delete renewals[id]
+    return {...p,renewals}
+   })
+   if(f.isConnected)dialog.close()
+   render();toast('인증 일정을 저장했습니다.')
+  }catch{f.querySelector('button').disabled=false;toast('저장하지 못했습니다. 연결 상태를 확인하세요.')}
+ }
+}
+function drawStores(){
+ const connected=activeChannels()
+ const ids=[...new Set([...connected,...scope().available,...hostedChannels,...connectedSites().map((_,i)=>i+6),2])]
+ const nearest=connected.map(renewal).filter(Boolean).sort((a,b)=>a.days-b.days)[0]
+ const due=connected.filter(i=>renewal(i)?.due)
+ const rows=ids.map(i=>{
+  const api=connected.includes(i),shop=connection(i),provider=shop?.provider??i
+  const state=syncState(i),job=api?jobFor(i):null
+  const time=Math.max(Number(state.at)||0,Date.parse(job?.success)||0)
+  const check=renewal(i)
+  const kind=provider===0?'판매자 재인증':provider===5?'관리자 승인':provider===1?'API 키 갱신':'판매처 인증'
+  const badge=api?healthBadge(i):'<small>'+(shop?.manual||i===4?'수동 등록':i===2?'수동 등록만 가능':'API 미연결')+'</small>'
+  const calendar=api&&shop.connectionId?`<button data-renew="${i}" class="${check?.due?'isDue':''}">${check?check.date+(check.days<0?' · 경과':check.days===0?' · 오늘':' · D−'+check.days):'미등록 · 날짜 입력'}</button>`:'—'
+  return `<div class="storeRow"><div>${brand(i)}<div><b>${esc(channels[i])}</b><small>${esc(prefs['id'+i]||'')}</small></div></div>
+   <div>${badge}</div><div>${time?esc(shortKst(time)):'—'}</div><div>${api?kind:'—'}</div><div>${calendar}</div>
+   <div><button data-store="${i}">${api?'상세 보기':'관리'}</button></div></div>`
+ }).join('')
+ const content=`<div id="storeStats">${deskCard('API 등록',connected.length+'곳','저장된 연결 기준')}${deskCard('자동 수집',schedule?.enabled?'24시간':cloud?'화면 수집':'로컬 모드',schedule?.error?'서버 설정 확인 필요':'연결 상태는 판매처별로 확인')}${deskCard('다음 인증 일정',nearest?.date||'미등록','직접 등록한 날짜 · 확인 필요 '+due.length+'곳')}</div>
+ <div class="deskSheet"><h2>판매처별 연결 상태</h2><p>인증 일정은 직접 등록한 날짜입니다. 판매처에서 갱신한 후 다음 날짜를 수정하세요.</p>
+ <div class="storeRow storeLabels"><div>판매처</div><div>연결 상태</div><div>최근 성공 (KST)</div><div>인증 방식</div><div>인증 일정</div><div>관리</div></div>${rows}</div>`
+ const board=$('#storeBoard')
+ const focused=board.contains(document.activeElement)?document.activeElement:null
+ const focusKey=focused?.hasAttribute('data-renew')?'data-renew':'data-store'
+ const id=focused?.getAttribute(focusKey)
+ if(drawStores.lastContent!==content){
+  drawStores.lastContent=content
+  board.innerHTML=content
+  if(id!=null)board.querySelector('['+focusKey+'=\"'+Number(id)+'\"]')?.focus({preventScroll:true})
+ }
+}
+function manageStore(i){
+ if(!connection(i)?.token)return $('#shops').click()
+ const site=connection(i)
+ open('판매처 상세',`<h3>${brand(i)} ${esc(channels[i])}</h3><div id="webState${i}">${healthDetail(i)}</div>
+  <div class="storeActions"><button id="storeOrders">주문 보기</button><button id="storeManage">연동 관리</button>
+  ${site.connectionId?'<button id="storeDate">인증 일정</button>':''}<button id="storeSync" class="primary">주문 동기화</button></div>`)
+ $('#storeOrders').onclick=()=>{dialog.close();tab=i;mode=1;go(0)}
+ $('#storeManage').onclick=()=>$('#shops').click()
+ if($('#storeDate'))$('#storeDate').onclick=()=>editRenewal(i)
+ $('#storeSync').onclick=()=>{
+  if(site!==connection(i)||siteBusy.has(i)||syncBusy)return toast('현재 작업 후 다시 시도하세요.')
+  queueSync(i);toast('동기화 대기열에 추가했습니다.')
+ }
+}
+document.addEventListener('click',event=>{
+ const btn=event.target.closest('button')
+ if(!btn||btn.closest('dialog')||btn.disabled||!btn.closest('aside,main'))return
+ const {desk,market,act,renew,store}=btn.dataset
+ if(desk)return changeDesk(desk)
+ if(market!=null){tab=+market;mode=1;go(0);return}
+ if(renew!=null)return editRenewal(+renew)
+ if(store!=null)return manageStore(+store)
+ if(!act)return
+ const rows=shown.slice(page*pageSize,page*pageSize+pageSize)
+ switch(act){
+  case 'today':group=0;$('#query').value='';$('#status').value=-1;$('#period').value=1;page=0;render();break
+  case 'waiting':go(3);break
+  case 'cost':$('#costOpen').click();break
+  case 'allSync':if(cloud&&location.protocol==='https:'){activeChannels().forEach(queueSync);toast('스토어별로 순차 동기화합니다.')}break
+  case 'settings':$('#shops').click();break
+  case 'labels':$('#shipping').click();break
+  case 'ops':operations('pack');break
+  case 'send':operations('send');break
+  case 'pickup':operations('pickup');break
+  case 'review':{const o=rows.find(r=>r.id===focusOrder);if(o)edit(o);break}
+  case 'selectAll':{
+   if(rows.every(r=>picked.has(r.id)))picked.clear()
+   else for(const o of rows)picked.add(o.id)
+   renderInspector(rows);break
+  }
+  case 'pack':{
+   const selected=rows.filter(o=>picked.has(o.id)&&readyToPack(o)&&orders.includes(o))
+   if(!selected.length||selected.length!==picked.size){render();return toast('주문 상태가 변경되었습니다. 다시 확인하세요.')}
+   operations('pack',new Set(picked));break
+  }
+ }
+})

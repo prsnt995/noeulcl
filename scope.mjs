@@ -446,3 +446,34 @@ export function alertCandidates(list,enabledAt,seen=[]){
  return list.filter(o=>o.imported&&o.mode===1&&[0,1].includes(o.status)&&!o.fulfillment&&
   !o.marketClaims?.some(c=>c.pending)&&o.alertAt>=enabledAt&&!known.has(o.id)&&known.add(o.id))
 }
+
+// Seller desk summaries use the same eligibility checks as dispatch.
+export function readyToPack(o){
+ return o.mode===1&&[0,1].includes(o.status)&&!o.fulfillment&&!o.marketClaims?.some(c=>c.pending)
+}
+export function pickingList(records,stock=[]){
+ const variants=new Map()
+ let quantity=0
+ for(const o of records){
+  for(const x of orderLines(o)){
+   const codes=lineCodes(x,o.channel,stock)
+   const id=JSON.stringify([o.channel,codes,x.product,x.option||'',x.size||''])
+   const row=variants.get(id)||{channel:o.channel,codes,product:x.product,option:x.option,size:x.size,qty:0}
+   const amount=Number(x.qty)
+   if(!Number.isSafeInteger(amount)||amount<=0)return null
+   row.qty+=amount
+   quantity+=amount
+   variants.set(id,row)
+  }
+ }
+ return {orders:records.length,quantity,rows:[...variants.values()]}
+}
+export function pendingClaim(o){
+ return [4,6,8].includes(o.status)||!!o.marketClaims?.some(c=>c.pending)
+}
+export function renewalState(date,today){
+ const when=Date.parse(date+'T00:00:00Z')
+ if(!Number.isFinite(when)||new Date(when).toISOString().slice(0,10)!==date)return null
+ const days=(when-Date.parse(today+'T00:00:00Z'))/86400000
+ return {date,days,due:days<=14}
+}
