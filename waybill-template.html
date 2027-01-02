@@ -158,6 +158,12 @@
    <div role="status"><strong id="sourceTitle">예시 주문</strong><span id="sourceHelp">주문을 선택하면 배송지와 상품 정보가 자동 입력됩니다.</span></div>
    <button type="button" id="pickOrder">주문 선택</button>
   </div>
+  <details id="receiverInfo" hidden>
+   <summary>받는 분 정보 <small>이름 · 연락처 · 전체 주소 · 배송 요청 사항</small></summary>
+   <dl><dt>받는 분</dt><dd id="fullName"></dd><dt>연락처</dt><dd id="fullPhone"></dd>
+    <dt>배송지</dt><dd id="fullAddress"></dd><dt>배송 요청</dt><dd id="fullMemo"></dd></dl>
+   <label><input type="checkbox" id="showContact">라벨에도 이름과 연락처 전체 표시</label>
+  </details>
   <div id="stage">
    <div id="mat">
     <div id="frame">

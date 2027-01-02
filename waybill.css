@@ -65,3 +65,10 @@ dialog{border:0;border-radius:15px;width:min(410px,94vw);padding:22px;color:var(
 #orderSelect option{padding:8px 6px;white-space:normal;overflow-wrap:anywhere}
 #actualLines{color:#116953}
 @media(max-width:720px){.sourceStrip{padding:9px 12px;gap:7px}.sourceStrip span{display:block}.sourceStrip button{padding:0 10px}}
+#receiverInfo{border-top:1px solid var(--line);padding:10px 18px;color:var(--ink);font-size:13px}
+#receiverInfo summary{font-weight:700;cursor:pointer}
+#receiverInfo small{color:var(--muted);font-size:12px;margin-left:8px;font-weight:400;line-height:1.6}
+#receiverInfo dl{display:grid;grid-template-columns:75px minmax(0,1fr);gap:7px;line-height:1.5}
+#receiverInfo dd{white-space:pre-line;overflow-wrap:anywhere;margin:0}
+#receiverInfo dt{color:var(--muted)}
+#receiverInfo label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#495b75}

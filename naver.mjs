@@ -115,3 +115,14 @@ export async function naver(store){
  throw err
  }
 }
+
+export async function naverDelivery(site,order){
+ if(!/^\d{8,30}$/.test(order.num))throw Error('invalid id')
+ const headers=await authorize({client_id:site.key,secret:site.secret})
+ const {data}=await json(path+'query',{headers,method:'POST',body:JSON.stringify({productOrderIds:[order.num]})})
+ if(!Array.isArray(data)||data.length!==1)throw Error('missing order')
+ const p=data[0].productOrder,r=p.shippingAddress
+ if(!r||p.productOrderStatus!=='PAYED'||p.claimStatus)throw Error('order changed')
+ return {row:naverRow(data[0]),recipient:r.name,recipientPhone:r.tel1,postal:r.zipCode,
+  address:r.baseAddress,addressDetail:r.detailedAddress,deliveryNote:p.shippingMemo}
+}

@@ -12,7 +12,7 @@ function hidePhone(value){
 }
 export function toLabel(o,prefs,channel,{orderLines,variantKey,cjNumber}){
  const saved=o.shippingLabel||{},dispatch=prefs.dispatch||{}
- const recipient=clean(saved.recipient||o.recipient||o.person)
+ const recipient=clean(saved.recipient||o.recipient||(o.imported&&['지그재그','네이버','쿠팡','노을 웹'].includes(o.person)?'':o.person))
  const phone=clean(saved.phone||o.recipientPhone||o.phone)
  const base=clean(saved.address||o.address)
  const extra=clean(o.addressDetail||o.detailAddress)
@@ -38,7 +38,7 @@ export function toLabel(o,prefs,channel,{orderLines,variantKey,cjNumber}){
   bill:number,stubNo:number,date:new Date(Date.now()+32400000).toISOString().slice(0,10).replaceAll('-','.'),page:'[ 1 / 1 ]'
  }
  const missing=[!recipient&&'받는 분',!phone&&'연락처',!address&&'주소',(!sender||!from)&&'발송지',lines.some(l=>!l.name||!l.qty)&&'상품 정보'].filter(Boolean)
- return {fields,lines,title:channel+' · '+o.num,missing}
+ return {fields,lines,contact:{recipient,phone},title:channel+' · '+o.num,missing}
 }
 
 export async function startWaybill(accountId){
@@ -298,7 +298,7 @@ $('#content').oninput=e=>{
  render()
 }
 $('#content').onblur=()=>lastInput=''
-$('#restore').onclick=()=>{remember();cfg.items[sel]=resetItem(sel,true);refresh()}
+$('#restore').onclick=()=>{remember();cfg.items[sel]=resetItem(sel,true);if(linked&&$('#showContact').checked&&['phone','recipient'].includes(sel))cfg.items[sel].text=linked.contact[sel];refresh()}
 for(const el of $$('input[type=number]')){
  const id=el.id
  el.onchange=()=>{
@@ -433,6 +433,7 @@ $('#load').onclick=()=>{
  }
 }
 function printArtwork(){
+ if($('#print').disabled){$('#printing').replaceChildren();return false}
  const {svg,issues}=artwork('print'),[w,h]=printDims()
  const transform=printTransform()
  const root=$('#printing')
@@ -539,12 +540,31 @@ function initOptions(){
 }
 // Order text is held in memory only. A new selection clears all field text and undo history.
 let linked=null
+function displayContact(){
+ if(!linked)return
+ const show=$('#showContact').checked
+ for(const key of ['recipient','phone'])cfg.items[key].text=show?linked.contact[key]:linked.fields[key]
+ // Keep hidden contact values out of undo/redo after switching to masked display.
+ for(const snapshot of [...undo,...redo]){
+  snapshot.items.phone.text=cfg.items.phone.text
+  snapshot.items.recipient.text=cfg.items.recipient.text
+ }
+ refresh()
+}
+$('#showContact').onchange=displayContact
 function setOrder(label){
  if(!!linked!==!!label){
   if(label&&!cfg.settings.enabled.includes('sku'))cfg.settings.enabled.push('sku')
   if(!label)cfg.settings.enabled=cfg.settings.enabled.filter(k=>k!=='sku')
  }
  linked=label
+ $('#receiverInfo').open=false
+ $('#receiverInfo').hidden=!label
+ $('#showContact').checked=false
+ $('#fullName').textContent=label?.contact.recipient||'미제공'
+ $('#fullPhone').textContent=label?.contact.phone||'미제공'
+ $('#fullAddress').textContent=label?.fields.address||'미제공'
+ $('#fullMemo').textContent=label?.fields.note||'없음'
  undo=[];redo=[];lastInput='';sel='item'
  for(const d of Object.values(cfg.items))d.text=linked?linked.fields[d.id]||'':source[d.id].text
  if(!linked){
@@ -558,6 +578,11 @@ function setOrder(label){
  $('#sourceTitle').textContent=linked?linked.title:'예시 주문'
  $('#sourceHelp').textContent=!linked?'주문을 선택하면 배송지와 상품 정보가 자동 입력됩니다.':
   linked.missing.length?'미입력 · '+linked.missing.join(', ')+' — 주문 정보를 확인하세요.':'주문 정보 자동 입력 · 이름과 연락처는 일부 가려집니다.'
+ if(label?.verified)$('#sourceHelp').textContent='판매처 배송 정보 자동 입력'+(label.missing.length?' · 미입력 · '+label.missing.join(', '):'')
+ if(label?.unverified){
+  $('.sourceStrip').classList.add('incomplete')
+  $('#sourceHelp').textContent='판매처 배송 정보 확인 실패 · 주문 동기화 후 다시 선택하세요.'
+ }
  $('#pickOrder').textContent=linked?'주문 변경':'주문 선택'
  cfg.items.item.text=productText()
  refresh()
@@ -569,24 +594,55 @@ async function fetchOrders(){
  const entries=channelScope(channels,orders,'cloud',prefs,1,-1).scoped.filter(o=>o.id&&readyToPack(o)&&[0,1].includes(Number(+o.carrier||o.shippingLabel?.carrier||0)))
  return {prefs,channels,entries:entries.sort((a,b)=>clean(b.date).localeCompare(clean(a.date)))}
 }
+async function fillOrder(order,prefs,channels){
+ const channel=order.channel
+ const entry=channel<6?prefs.sellers?.[channel]:prefs.websites?.[channel-6]
+ const provider=channel<6?channel:entry?.provider
+ const makeLabel=o=>toLabel(o,prefs,channels[channel],cloud)
+ if(!order.imported||![0,1,3].includes(provider))return setOrder(makeLabel(order))
+ const btn=$('#pickOrder')
+ btn.textContent='배송 정보 조회 중…';btn.disabled=true
+ $('#sourceHelp').textContent='선택한 주문의 최신 배송 정보를 확인하고 있습니다.'
+ document.querySelector('main').inert=true
+ $('#print').disabled=true
+ $('#label').style.visibility='hidden'
+ try{
+  if(!entry?.connectionId||entry.connectionId!==order.claimConnection)throw Error()
+  const {delivery}=await cloud.websiteApi({action:'labelReceiver',id:order.id,version:order.version,channel,connectionId:entry.connectionId})
+  if(!delivery?.recipient&&!delivery?.address)throw Error()
+  // Prefer the verified destination as a unit. Do not mix in a previous recipient or buyer.
+  const saved=order.shippingLabel||{}
+  const next={...order,person:'',phone:'',recipient:'',recipientPhone:'',postal:'',address:'',addressDetail:'',detailAddress:'',deliveryNote:'',
+   shippingLabel:{sender:saved.sender,senderPhone:saved.senderPhone,from:saved.from},...delivery}
+  setOrder({...makeLabel(next),verified:true})
+ }catch{
+  const label=makeLabel({...order,person:'',phone:'',recipient:'',recipientPhone:'',address:'',addressDetail:'',detailAddress:'',postal:'',deliveryNote:'',shippingLabel:null})
+  setOrder({...label,unverified:true})
+ }finally{
+  document.querySelector('main').inert=false
+  $('#label').style.visibility=''
+  $('#print').disabled=false
+  btn.disabled=false
+ }
+}
 async function chooseOrder(ref){
  const btn=$('#pickOrder')
  btn.disabled=true
  btn.textContent='조회 중…'
  try{
   const {entries,channels,prefs}=await fetchOrders()
-  const link=o=>setOrder(toLabel(o,prefs,channels[o.channel],cloud))
+  const link=o=>fillOrder(o,prefs,channels)
   if(ref){
    const matches=entries.filter(o=>o.id===ref.id)
    if(matches.length!==1)throw Error()
-   link(matches[0])
+   await link(matches[0])
    return
   }
   show('출고 대기 주문 선택','<label>주문번호 · 상품명 · 판매처<input type="search" autocomplete="off" id="orderSearch" placeholder="주문 검색"></label><select id="orderSelect" size="6" aria-label="출고 대기 주문"></select><p id="matchCount"></p><p>선택한 주문의 정보로 현재 문구가 교체됩니다. 편집한 위치와 용지 설정은 유지됩니다.</p>','자동 입력',()=>{
    const value=$('#orderSelect').value
    if(!value)return false
    if(value==='sample')setOrder(null)
-   else link(entries[Number(value)])
+   else void link(entries[Number(value)])
   })
   const input=$('#orderSearch'),select=$('#orderSelect')
   const draw=()=>{
@@ -640,6 +696,7 @@ function resetSample(){
  resize(125,100)
  for(const [k,v] of Object.entries({Name:'5542',Option:'브라운 M',Type:'롱',Qty:'1'}))$('#part'+k).value=v
  if(linked){
+  $('#showContact').checked=false
   cfg.settings.enabled.push('sku')
   for(const d of Object.values(cfg.items))d.text=linked.fields[d.id]||''
  }

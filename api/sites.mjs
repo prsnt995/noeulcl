@@ -1,3 +1,4 @@
+import {labelReceiver} from '../lib/label-receiver.mjs'
 import {decideClaim} from '../lib/claim-decisions.mjs'
 import {wingClaims} from '../lib/wing-claims.mjs'
 import {syncZigzag} from '../lib/zigzag.mjs'
@@ -39,7 +40,7 @@ export default async function handler(req,res){
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
   action=body.action
-  requireOK(['test','sync','startNoeul','inspectNaver','cancelNaver','reviewClaim','submitClaim'].includes(action))
+  requireOK(['test','sync','startNoeul','labelReceiver','inspectNaver','cancelNaver','reviewClaim','submitClaim'].includes(action))
   channel=body.channel??6
   requireOK(Number.isSafeInteger(channel)&&(sellerChannels.includes(channel)||channel===5||channel>=6))
   provider=channel
@@ -66,13 +67,19 @@ export default async function handler(req,res){
    }
    if(body.connectionId!=null)requireOK(body.connectionId===entry.connectionId)
    if(action!=='sync'){
-    const decision=action==='reviewClaim'||action==='submitClaim'
+    const decision=action==='reviewClaim'||action==='submitClaim'||action==='labelReceiver'
     requireOK((decision?sellerChannels.includes(provider):provider===0)&&entry.connectionId&&entry.connectionId===body.connectionId)
    }
    site=settings(unseal(entry.token,owner,key),provider)
    requireOK(new URL(site.endpoint).hostname===entry.host)
   }
  }catch{return fail(400,'settings')}
+ if(action==='labelReceiver'){
+  try{
+   const delivery=await labelReceiver({body:req.body,user,site,provider,url,apikey,auth})
+   return res.status(200).json({delivery})
+  }catch{return fail(409,'verifyOrder')}
+ }
  if(action==='reviewClaim'||action==='submitClaim'){
   return decideClaim({body:req.body,user,site,provider,key,url,apikey,auth},res)
  }
