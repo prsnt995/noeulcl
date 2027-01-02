@@ -719,10 +719,8 @@ async function fetchOrders(){
 }
 async function fillOrder(order,prefs,channels){
  const channel=order.channel
- const entry=channel<6?prefs.sellers?.[channel]:prefs.websites?.[channel-6]
- const provider=channel<6?channel:entry?.provider
  const makeLabel=o=>toLabel(o,prefs,channels[channel],cloud)
- if(!order.imported||![0,1,3].includes(provider))return setOrder(makeLabel(order))
+ if(!cloud.needsLabelReceiver(order,prefs))return setOrder(makeLabel(order))
  const btn=$('#pickOrder')
  btn.textContent='배송 정보 조회 중…';btn.disabled=true
  $('#sourceHelp').textContent='선택한 주문의 최신 배송 정보를 확인하고 있습니다.'
@@ -730,9 +728,7 @@ async function fillOrder(order,prefs,channels){
  $('#print').disabled=true
  $('#label').style.visibility='hidden'
  try{
-  if(!entry?.connectionId||entry.connectionId!==order.claimConnection)throw Error()
-  const {delivery}=await cloud.websiteApi({action:'labelReceiver',id:order.id,version:order.version,channel,connectionId:entry.connectionId})
-  if(!delivery?.recipient&&!delivery?.address)throw Error()
+  const delivery=await cloud.readLabelReceiver(order,prefs,cloud.websiteApi)
   // Prefer the verified destination as a unit. Do not mix in a previous recipient or buyer.
   const saved=order.shippingLabel||{}
   const next={...order,person:'',phone:'',recipient:'',recipientPhone:'',postal:'',address:'',addressDetail:'',detailAddress:'',deliveryNote:'',

@@ -73,3 +73,36 @@ test('Coupang uses safe contact, not purchaser details, and rejects changed ship
  assert.throws(()=>verifiedReceiver({...mapped.row,qty:2},mapped))
  assert.throws(()=>wingDelivery({...raw,status:'DEPARTURE'}))
 })
+
+test('Address dialog uses the verified recipient as a unit and preserves the selected store sender',async()=>{
+ const {addressLabelFields,readLabelReceiver}=await import('./scope.mjs')
+ const prefs={websites:[{provider:3,connectionId:'shop'}],senderByStore:{shop:{sender:'예시 상점',senderPhone:'02-0000-2222',from:'발송지 1'}}}
+ const order={id:'test-a',num:'X1',version:3,mode:1,status:0,channel:6,imported:true,claimConnection:'shop',
+  person:'지그재그',phone:'buyer',address:'old',shippingLabel:{recipient:'old',postal:'old',address:'old',note:'old'}}
+ const pending=addressLabelFields(order,prefs,{})
+ assert.equal(pending.recipient,'')
+ assert.equal(pending.address,'')
+ const delivery=await readLabelReceiver(order,prefs,async req=>{
+  assert.deepEqual(req,{action:'labelReceiver',id:'test-a',channel:6,version:3,connectionId:'shop'})
+  return {delivery:{recipient:'테스트',address:'예시로 1',addressDetail:'101동 101호',postal:'00000'}}
+ })
+ const result=addressLabelFields(order,prefs,delivery)
+ assert.deepEqual(result,{carrier:1,tracking:'',sender:'예시 상점',senderPhone:'02-0000-2222',from:'발송지 1',
+  recipient:'테스트',phone:'',postal:'00000',address:'예시로 1 101동 101호',note:''})
+ let calls=0
+ for(const change of [{status:5},{mode:2},{claimConnection:'unlinked'},{imported:false}]){
+  await assert.rejects(()=>readLabelReceiver({...order,...change},prefs,()=>{calls++}))
+ }
+ assert.equal(calls,0)
+})
+test('Address labels preserve manual data and never use the marketplace name as a missing customer',async()=>{
+ const {addressLabelFields}=await import('./scope.mjs')
+ const local=addressLabelFields({person:'주문자',recipient:'수령인',recipientPhone:'010-0000-2222',
+  address:'예시로 1 101호',detailAddress:'101호',deliveryNote:'문 앞',tracking:'ID-123',carrier:2},{})
+ assert.equal(local.recipient,'수령인')
+ assert.equal(local.address,'예시로 1 101호')
+ assert.equal(local.note,'문 앞')
+ assert.equal(local.carrier,2)
+ assert.equal(local.tracking,'ID-123')
+ assert.equal(addressLabelFields({imported:true,person:'지그재그'},{}).recipient,'')
+})

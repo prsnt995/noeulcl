@@ -607,3 +607,8 @@ button.waybillLink{width:100%;height:auto;text-align:left;white-space:normal}
 #parcels .parcel{flex-wrap:wrap}
 #parcels .parcel>div{min-width:min(190px,100%)}
 #parcels [data-cj]{color:#b63b15;background:#fff6ef;border-color:#f4d0c1}
+.labelStatus{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#16684d;background:#f0f9f5;border-radius:8px;padding:9px 12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.labelStatus.labelWarn{color:#955017;background:#fff7ed}
+.labelStatus button,#labelForm #rememberFrom{font-size:12px;height:auto;min-height:30px;padding:5px 9px;white-space:nowrap}
+#labelForm #rememberFrom{color:#a33511;border-color:#eed1bf;background:#fffbf8;justify-self:end}
+#labelForm button[hidden]{display:none!important}

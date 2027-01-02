@@ -510,3 +510,37 @@ export function withSender(prefs,order,storeId,value){
  else Object.defineProperty(senderByStore,storeId,{value:profile,enumerable:true,configurable:true,writable:true})
  return {...prefs,senderByStore}
 }
+
+// The address-label dialog and CJ editor must ask for the same, verified recipient.
+export function needsLabelReceiver(order,prefs){
+ const channel=order.channel
+ const provider=channel<6?channel:prefs.websites?.[channel-6]?.provider
+ return order.imported===true&&readyToPack(order)&&sellerChannels.includes(provider)
+}
+export async function readLabelReceiver(order,prefs,request){
+ const connectionId=senderStoreId(prefs,order)
+ if(!needsLabelReceiver(order,prefs)||!connectionId||connectionId!==order.claimConnection)throw Error('verifyOrder')
+ const {delivery}=await request({action:'labelReceiver',id:order.id,version:order.version,channel:order.channel,connectionId})
+ if(!delivery?.recipient&&!delivery?.address)throw Error('verifyOrder')
+ return delivery
+}
+export function addressLabelFields(order,prefs,delivery){
+ const saved=order.shippingLabel||{}
+ const defaults=senderDefaults(prefs,order)
+ const sender=defaults.from&&readyToPack(order)?defaults:saved.from?senderProfile(saved):defaults
+ const text=v=>String(v??'').trim()
+ // A verified delivery is one destination. Never fill gaps with a buyer, store alias or older address.
+ const live=delivery!=null
+ const source=live?delivery:order
+ const person=text(order.person)
+ const alias=order.imported&&['네이버','쿠팡','지그재그','에이블리','노을 웹'].includes(person)
+ const base=text(source.address),detail=text(source.addressDetail||source.detailAddress)
+ const address=base&&detail&&!base.includes(detail)?base+' '+detail:base
+ return {...sender,
+  carrier:+order.carrier||+saved.carrier||+prefs.dispatch?.carrier||1,tracking:text(order.tracking||saved.tracking),
+  recipient:live?text(source.recipient):text(saved.recipient||order.recipient||(!alias?person:'')),
+  phone:live?text(source.recipientPhone):text(saved.phone||order.recipientPhone||order.phone),
+  postal:live?text(source.postal):text(saved.postal||order.postal),
+  address:live?address:text(saved.address||address),
+  note:live?text(source.deliveryNote):text(saved.note||order.deliveryNote)}
+}

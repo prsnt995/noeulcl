@@ -51,7 +51,7 @@ export async function saveCloud(n,old){
  if(error)throw error
 }
 let settingsVersion,hasSettings=false
-export async function preferences(value){
+export async function preferences(value,{snapshot=false}={}){
  if(!user)throw Error('로그인 필요')
  const table=client.from('order_preferences')
  let query=table.select('settings').eq('owner_id',user.id).maybeSingle()
@@ -65,6 +65,8 @@ export async function preferences(value){
  }
  const {data,error}=await query
  if(error)throw error
+ // A read-only dialog must not advance the revision of the dashboard settings it did not load.
+ if(snapshot&&!value)return data?.settings
  hasSettings=Boolean(data)
  settingsVersion=data?.settings?.revision
  return data?.settings

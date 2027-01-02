@@ -1,6 +1,6 @@
 import {billing,profitReport,costKey,alertCandidates,linkWingClaims,lineCodes,suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergeImport,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
-import {senderDefaults,readyToPack,pickingList,pendingClaim,renewalState} from './cloud.js'
+import {senderDefaults,senderProfile,senderStoreId,withSender,addressLabelFields,needsLabelReceiver,readLabelReceiver,readyToPack,pickingList,pendingClaim,renewalState} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -813,18 +813,112 @@ function claimForm(o,action){
 }
 
 function printable(o){return [0,1,2,3,6,8,9].includes(o.status)}
+function prepareAddressLabel(o,form){
+ const owner=user.id
+ const box=form.querySelector('.labelStatus'),message=box.querySelector('span')
+ const retry=box.querySelector('button'),submit=form.querySelector('.primary')
+ const saveSender=form.querySelector('#rememberFrom')
+ const current=()=>form.isConnected&&dialog.open&&owner===user?.id
+ const recipientFields=['recipient','phone','postal','address','note']
+ const touched=new Set()
+ const changed=e=>touched.add(e.target.name)
+ form.addEventListener('input',changed)
+ form.addEventListener('change',changed)
+ let busy=false,storeId=''
+ const put=(key,value)=>{
+  if(!touched.has(key))form.elements.namedItem(key).value=value??''
+ }
+ const report=(text,warning=false)=>{
+  message.textContent=text
+  box.classList.toggle('labelWarn',warning)
+ }
+ async function fill(){
+  if(busy)return
+  busy=submit.disabled=true
+  form.setAttribute('aria-busy','true')
+  retry.hidden=saveSender.hidden=true
+  report('주문과 발송지 정보를 불러오고 있습니다.')
+  try{
+   let settings,settingsError=false
+   try{
+    // Another window may have saved a new sender since this dashboard was opened.
+    settings=await preferences(undefined,{snapshot:true})||{}
+   }catch{
+    settingsError=true
+    settings=prefs
+   }
+   if(!current())return
+   const lookup=needsLabelReceiver(o,settings)||needsLabelReceiver(o,prefs)
+   const base=addressLabelFields(o,settings,lookup?{}:undefined)
+   if(!settingsError){
+    for(const k of ['sender','senderPhone','from','carrier'])put(k,base[k])
+    storeId=senderStoreId(settings,o)
+    const matches=storeId===senderStoreId(prefs,o)&&(!o.claimConnection||o.claimConnection===storeId)
+    if(!senderDefaults(settings,o).from&&matches&&settings.revision===prefs.revision){
+     saveSender.textContent=storeId?'이 판매처 발송지로 저장':'공통 발송지로 저장'
+     saveSender.hidden=false
+    }
+   }
+   if(lookup){
+    const delivery=await readLabelReceiver(o,settings,websiteApi)
+    if(!current())return
+    const verified=addressLabelFields(o,settings,delivery)
+    for(const k of recipientFields)put(k,verified[k])
+   }
+   const missing=keys=>keys.some(k=>!form.elements.namedItem(k).value.trim())
+   const issues=[]
+   if(missing(recipientFields.slice(0,4)))issues.push('받는 분 정보 확인 필요')
+   if(settingsError)issues.push('발송지 설정 조회 실패')
+   else if(missing(['sender','senderPhone','from']))issues.push('발송인 정보 입력 필요')
+   const loaded=lookup?'판매처 배송 정보 자동 입력':'주문 정보 자동 입력'
+   report([loaded,...issues].join(' · '),!!issues.length)
+   retry.hidden=!settingsError
+  }catch{
+   if(current()){
+    report('배송 정보를 확인하지 못했습니다. 주문 상태와 판매처 연결을 확인하세요.',true)
+    retry.hidden=false
+   }
+  }finally{
+   busy=false
+   if(current()){submit.disabled=false;form.removeAttribute('aria-busy')}
+  }
+ }
+ retry.onclick=fill
+ saveSender.onclick=async()=>{
+  if(busy)return
+  const profile=senderProfile(Object.fromEntries(new FormData(form)))
+  if(!profile.from)return report('보내는 주소를 먼저 입력하세요.',true)
+  busy=submit.disabled=saveSender.disabled=true
+  try{
+   await updatePrefs(p=>{
+    if(!current()||storeId!==senderStoreId(p,o)||senderDefaults(p,o).from)throw Error()
+    return withSender(p,o,storeId,profile)
+   })
+   if(current()){
+    saveSender.hidden=true
+    report('발송지를 저장했습니다. 다음 주문부터 자동으로 입력됩니다.')
+   }
+  }catch{if(current())report('발송지를 저장하지 못했습니다. 새로고침 후 다시 확인하세요.',true)}
+  finally{busy=false;if(current())submit.disabled=saveSender.disabled=false}
+ }
+ void fill()
+}
+
 function labelForm(o,draft){
  if(!printable(o))return
- const data=draft||{...prefs.dispatch,...senderDefaults(prefs,o),recipient:o.recipient||o.person,phone:o.recipientPhone||phoneFor(o),postal:o.postal,address:o.address,note:o.deliveryNote,carrier:+o.carrier||prefs.dispatch?.carrier||1,tracking:o.tracking,...o.shippingLabel}
+ const auto=!draft&&area==='cloud'&&user&&location.protocol==='https:'
+ const data=draft||addressLabelFields(o,prefs,auto&&needsLabelReceiver(o,prefs)?{}:undefined)
  const fields=[
-  ['recipient','받는 분',30],['phone','연락처',20],['postal','우편번호',10],['tracking','송장번호',35],
-  ['address','배송 주소 (상세 주소 포함)',120],['sender','보내는 분',30],['senderPhone','발송인 연락처',20],
-  ['from','보내는 주소',100],['note','배송 요청 사항',60]]
+  ['recipient','받는 분',100],['phone','연락처',48],['postal','우편번호',24],['tracking','송장번호',35],
+  ['address','배송 주소 (상세 주소 포함)',601],['sender','보내는 분',30],['senderPhone','발송인 연락처',20],
+  ['from','보내는 주소',100],['note','배송 요청 사항',500]]
  open('배송 라벨',`<p>${esc(o.num)} · ${esc(o.product)} · ${esc(o.qty)}개</p>
  ${waybillLink(o)}
  <form id="labelForm">
+ ${auto?'<div class="wide labelStatus" role="status"><span></span><button type="button" hidden>다시 조회</button></div>':''}
  <label class="wide">택배사<select name="carrier" required>${options(carriers,data.carrier).replace('value="0"','value="" disabled')}</select></label>
- ${fields.map(([k,title,max])=>`<label class="${max>35?'wide':''}">${title}${['note','tracking'].includes(k)?' (선택)':''}<input name="${k}" maxlength="${max}" value="${esc(data[k])}" ${['note','tracking'].includes(k)?'':'required'} autocomplete="off"></label>`).join('')}
+ ${fields.map(([k,title,max])=>`<label class="${['address','from','note'].includes(k)?'wide':''}">${title}${['note','tracking'].includes(k)?' (선택)':''}<input name="${k}" maxlength="${max}" value="${esc(data[k])}" ${['note','tracking'].includes(k)?'':'required'} autocomplete="off"></label>`).join('')}
+ ${auto?'<button class="wide" type="button" id="rememberFrom" hidden></button>':''}
  <div class="wide notice">100 × 150 mm 주소 라벨입니다. 택배사 공식 운송장이나 집하 예약을 대신하지 않습니다. 인쇄만 하면 입력한 정보는 저장되지 않습니다.</div>
  ${area==='demo'?'':'<label class="wide remember"><input type="checkbox" name="remember" '+(draft?.remember?'checked':'')+'> 주소와 송장 정보를 이 주문에 저장</label>'}
  <div role="alert" id="error" class="wide"></div>
@@ -832,8 +926,10 @@ function labelForm(o,draft){
  dialog.scrollTop=0
  $('#backLabel').onclick=()=>edit(o)
  if($('#previewCj'))$('#previewCj').onclick=()=>previewCj(o)
+ if(auto)prepareAddressLabel(o,$('#labelForm'))
  $('#labelForm').onsubmit=e=>{
   e.preventDefault()
+  if(e.target.querySelector('.primary').disabled)return
   const d=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v.trim()]))
   if(!+d.carrier||fields.some(([k])=>!['note','tracking'].includes(k)&&!d[k]))return $('#error').textContent='필수 항목을 입력하세요.'
   previewLabel(o,d)
