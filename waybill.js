@@ -10,17 +10,19 @@ function hidePhone(value){
  if(digits.length<9)return '****'
  return digits.slice(0,-8)+'-'+digits.slice(-8,-4)+'-****'
 }
-export function toLabel(o,prefs,channel,{orderLines,variantKey,cjNumber}){
- const saved=o.shippingLabel||{},dispatch=prefs.dispatch||{}
+function senderText(profile){
+ return {sender:[clean(profile.sender),hidePhone(profile.senderPhone)].filter(Boolean).join('   '),from:clean(profile.from).replace(/\s*\n\s*/g,' ')}
+}
+export function toLabel(o,prefs,channel,{orderLines,variantKey,cjNumber,senderDefaults,senderStoreId}){
+ const saved=o.shippingLabel||{},dispatch=senderDefaults(prefs,o)
  const recipient=clean(saved.recipient||o.recipient||(o.imported&&['지그재그','네이버','쿠팡','노을 웹'].includes(o.person)?'':o.person))
  const phone=clean(saved.phone||o.recipientPhone||o.phone)
  const base=clean(saved.address||o.address)
  const extra=clean(o.addressDetail||o.detailAddress)
  const address=base&&extra&&!saved.address&&!base.includes(extra)?base+'\n'+extra:base
  const postal=clean(saved.postal||o.postal)
- const sender=clean(saved.sender||dispatch.sender)
- const from=clean(saved.from||dispatch.from)
- const senderPhone=hidePhone(saved.senderPhone||dispatch.senderPhone)
+ const profile=dispatch.from?dispatch:saved.from?saved:dispatch
+ const {sender,from}=senderText(profile)
  const number=+o.carrier===1?cjNumber(o.tracking):''
  const detail=address.split('\n').filter(Boolean)
  const emphasis=clean(detail.length>1?detail.at(-1):extra&&address.includes(extra)?extra:'')
@@ -33,18 +35,21 @@ export function toLabel(o,prefs,channel,{orderLines,variantKey,cjNumber}){
  })
  const fields={
   recipient:hideName(recipient),phone:hidePhone(phone),address:[postal&&'['+postal+']',address].filter(Boolean).join(' '),
-  sender:[sender,senderPhone].filter(Boolean).join('   '),from,building:stub,stubAddr:stub,
+  sender,from,building:stub,stubAddr:stub,
   note:clean(saved.note||o.deliveryNote),order:[channel,o.alias,o.date,'주문번호 '+o.num].filter(Boolean).join(' · '),
   bill:number,stubNo:number,date:new Date(Date.now()+32400000).toISOString().slice(0,10).replaceAll('-','.'),page:'[ 1 / 1 ]'
  }
- const missing=[!recipient&&'받는 분',!phone&&'연락처',!address&&'주소',(!sender||!from)&&'발송지',lines.some(l=>!l.name||!l.qty)&&'상품 정보'].filter(Boolean)
- return {fields,lines,contact:{recipient,phone},title:channel+' · '+o.num,missing}
+ const missing=[!recipient&&'받는 분',!phone&&'연락처',!address&&'주소',!from&&'발송지',!clean(profile.sender)&&'발송인',lines.some(l=>!l.name||!l.qty)&&'상품 정보'].filter(Boolean)
+ const orderRef={channel:o.channel,claimConnection:o.claimConnection}
+ const storeId=senderStoreId(prefs,orderRef)
+ return {fields,lines,contact:{recipient,phone},title:channel+' · '+o.num,missing,orderRef,storeId,
+  storeName:[channel,o.alias].filter(Boolean).join(' · ')}
 }
 
 export async function startWaybill(accountId){
 if(!accountId)throw Error('로그인 필요')
 const cloud=await import('./cloud.js')
-const {preferences,loadCloud,channelScope,readyToPack}=cloud
+const {preferences,loadCloud,channelScope,readyToPack,senderProfile,senderStoreId,senderDefaults,withSender}=cloud
 const printSize=document.createElement('style')
 document.head.append(printSize)
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
@@ -95,6 +100,7 @@ function resetItem(id,withText=false){
  if(!d.bar)d.font=clip(round(d.font*Math.min(sx,sy)),4,100)
  if(!withText)d.text=cfg.items[id].text
  else if(linked)d.text=id==='item'?productText():linked.fields[id]||''
+ else if(commonSender.from&&['sender','from'].includes(id))d.text=senderText(commonSender)[id]
  return bound(d)
 }
 function bound(d){
@@ -539,7 +545,114 @@ function initOptions(){
  }
 }
 // Order text is held in memory only. A new selection clears all field text and undo history.
-let linked=null
+let linked=null,commonSender=senderProfile()
+function applySavedSender(prefs){
+ commonSender=senderProfile(prefs.dispatch)
+ const profile=senderDefaults(prefs,linked?.orderRef)
+ const text=senderText(profile)
+ if(linked){
+  Object.assign(linked.fields,text)
+  linked.missing=linked.missing.filter(key=>key!=='발송지'&&key!=='발송인')
+  if(!profile.from)linked.missing.push('발송지')
+  if(!profile.sender)linked.missing.push('발송인')
+ }
+ // A saved sender is independent of the editable layout and the customer's data.
+ for(const state of [cfg,...undo,...redo]){
+  state.items.sender.text=text.sender
+  state.items.from.text=text.from
+ }
+ updateSource()
+ refresh()
+}
+$('#senderSettings').onclick=async()=>{
+ const button=$('#senderSettings')
+ const current=linked
+ button.disabled=true
+ let initial
+ try{initial=await preferences()||{}}
+ catch{notify('발송지를 불러오지 못했습니다. 다시 시도하세요.');return}
+ finally{button.disabled=false}
+ if(current!==linked||modal.open||$('#pickOrder').disabled)return
+ const storeId=current?.storeId||'',order=current?.orderRef
+ if(storeId!==senderStoreId(initial,order)){
+  notify('판매처 연결이 변경되었습니다. 주문을 다시 선택하세요.')
+  return
+ }
+ const common=senderProfile(initial.dispatch)
+ const custom=!!storeId&&Object.hasOwn(initial.senderByStore||{},storeId)
+ const local=senderDefaults(initial,order)
+ const choices=[
+  storeId&&'<option value="store">'+escape(current.storeName)+' 전용</option>',
+  !custom&&'<option value="all">모든 판매처 공통</option>',
+  custom&&common.from&&'<option value="inherit">공통 발송지로 되돌리기</option>'
+ ].filter(Boolean).join('')
+ const content=`<div id="senderForm">
+ <label>적용 범위<select id="senderScope">${choices}</select></label>
+ <p id="senderHint"></p>
+ <div class="senderPair">
+  <label>보내는 분<input id="senderName" maxlength="30" placeholder="상호 또는 이름" autocomplete="off"></label>
+  <label>발송인 연락처<input id="senderTel" type="tel" maxlength="20" placeholder="전화번호" autocomplete="off"></label>
+ </div>
+ <label>출고지 주소 <b>필수</b><textarea id="senderFrom" maxlength="100" required rows="2" autocomplete="off" placeholder="도로명 주소와 상세 주소를 입력하세요"></textarea></label>
+ <p>내 계정에 저장되어 다음 주문부터 자동으로 입력됩니다. 반품지와 판매처 원본은 바뀌지 않습니다.</p>
+ <p role="alert" id="senderError"></p></div>`
+ let busy=false,scope=storeId?'store':'all'
+ const stopDismiss=e=>{if(busy)e.preventDefault()}
+ modal.addEventListener('cancel',stopDismiss)
+ modal.addEventListener('close',()=>{
+  modal.removeEventListener('cancel',stopDismiss)
+  $('#modalBody').replaceChildren()
+  modal.querySelector('form').onsubmit=null
+ },{once:true})
+ show('발송지 설정',content,'저장 및 적용',()=>{if(!busy)void saveSender();return false})
+ const select=$('#senderScope'),name=$('#senderName'),tel=$('#senderTel'),from=$('#senderFrom')
+ const inputs=[name,tel,from],error=$('#senderError')
+ for(const el of inputs)el.oninput=()=>{error.textContent=''}
+ const draft={store:{...local},all:{...common},inherit:{...common}}
+ const read=()=>({sender:name.value.trim(),senderPhone:tel.value.trim(),from:from.value.trim()})
+ function display(){
+  const p=draft[scope]
+  name.value=p.sender;tel.value=p.senderPhone;from.value=p.from
+  for(const el of inputs)el.readOnly=scope==='inherit'
+  error.textContent=''
+  $('#senderHint').textContent=scope==='store'?'이 판매처의 주문에만 적용합니다.':scope==='all'?'전용 발송지가 없는 모든 판매처에 적용합니다.':'이 판매처의 전용 설정을 해제하고 공통 발송지를 사용합니다.'
+ }
+ select.onchange=()=>{draft[scope]=read();scope=select.value;display()}
+ display()
+ async function saveSender(){
+  const value=read()
+  if(!value.from){error.textContent='출고지 주소를 입력하세요.';from.focus();return}
+  if(value.senderPhone&&!/^[+()0-9. -]{7,20}$/.test(value.senderPhone)){
+   error.textContent='발송인 연락처를 확인하세요.';tel.focus();return
+  }
+  busy=true
+  const controls=[...inputs,select,$('#confirm'),$('#cancel'),$('#closeDialog')]
+  for(const el of controls)el.disabled=true
+  $('#confirm').textContent='저장 중…'
+  try{
+   const latest=await preferences()||{}
+   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+   if(current!==linked||senderStoreId(latest,order)!==storeId||
+      !same(senderDefaults(latest,order),local)||!same(senderProfile(latest.dispatch),common)||
+      (!!storeId&&Object.hasOwn(latest.senderByStore||{},storeId))!==custom){
+    error.textContent='다른 창에서 발송지나 판매처가 변경되었습니다. 창을 닫고 다시 확인하세요.'
+    return
+   }
+   const next=withSender(latest,order,scope==='all'?'':storeId,scope==='inherit'?null:value)
+   const stored=await preferences(next)
+   if(!stored?.revision||!same(senderDefaults(stored,order),value))throw Error()
+   applySavedSender(stored)
+   modal.close()
+   notify('발송지를 저장하고 라벨에 적용했습니다.')
+  }catch{error.textContent='발송지를 저장하지 못했습니다. 연결을 확인한 후 다시 시도하세요.'}
+  finally{
+   busy=false
+   for(const el of controls)el.disabled=false
+   $('#confirm').textContent='저장 및 적용'
+  }
+ }
+}
+
 function displayContact(){
  if(!linked)return
  const show=$('#showContact').checked
@@ -573,6 +686,15 @@ function setOrder(label){
  $('.sampleInput').hidden=!!linked
  $('#actualLines').hidden=!linked
  $('#actualLines').textContent=linked?'주문 상품 '+linked.lines.length+'종 · 원본 주문은 변경되지 않습니다.':''
+ if(!linked&&commonSender.from)cfg.items.sender.text=senderText(commonSender).sender
+ if(!linked&&commonSender.from)cfg.items.from.text=senderText(commonSender).from
+ updateSource()
+ $('#pickOrder').textContent=linked?'주문 변경':'주문 선택'
+ cfg.items.item.text=productText()
+ refresh()
+}
+function updateSource(){
+ const label=linked
  $('.sourceStrip').classList.toggle('linked',!!linked)
  $('.sourceStrip').classList.toggle('incomplete',!!linked?.missing.length)
  $('#sourceTitle').textContent=linked?linked.title:'예시 주문'
@@ -583,13 +705,14 @@ function setOrder(label){
   $('.sourceStrip').classList.add('incomplete')
   $('#sourceHelp').textContent='판매처 배송 정보 확인 실패 · 주문 동기화 후 다시 선택하세요.'
  }
- $('#pickOrder').textContent=linked?'주문 변경':'주문 선택'
- cfg.items.item.text=productText()
- refresh()
+ const hasSender=linked?!!linked.fields.from:!!commonSender.from
+ $('#senderSettings').textContent=hasSender?'발송지 변경':'발송지 설정'
+ $('#senderSettings').classList.toggle('needed',!!linked&&!hasSender)
 }
 async function fetchOrders(){
  const [orders,settings]=await Promise.all([loadCloud(),preferences()])
  const prefs=settings||{}
+ commonSender=senderProfile(prefs.dispatch)
  const channels=['네이버','쿠팡','에이블리','지그재그','개인 ID','노을 웹',...(prefs.websites||[]).map(s=>s.name)]
  const entries=channelScope(channels,orders,'cloud',prefs,1,-1).scoped.filter(o=>o.id&&readyToPack(o)&&[0,1].includes(Number(+o.carrier||o.shippingLabel?.carrier||0)))
  return {prefs,channels,entries:entries.sort((a,b)=>clean(b.date).localeCompare(clean(a.date)))}
@@ -627,6 +750,7 @@ async function fillOrder(order,prefs,channels){
 }
 async function chooseOrder(ref){
  const btn=$('#pickOrder')
+ $('#senderSettings').disabled=true
  btn.disabled=true
  btn.textContent='조회 중…'
  try{
@@ -669,6 +793,7 @@ async function chooseOrder(ref){
   }else notify('주문을 불러오지 못했습니다. 다시 시도하세요.')
  }finally{
   btn.disabled=false
+  $('#senderSettings').disabled=false
   btn.textContent=linked?'주문 변경':'주문 선택'
  }
 }
@@ -700,6 +825,7 @@ function resetSample(){
   cfg.settings.enabled.push('sku')
   for(const d of Object.values(cfg.items))d.text=linked.fields[d.id]||''
  }
+ if(!linked&&commonSender.from){cfg.items.sender.text=senderText(commonSender).sender;cfg.items.from.text=senderText(commonSender).from}
  $('#auto').checked=false;$('#sim').hidden=true;$('#showBg').checked=true
  fillItem()
 }
@@ -718,8 +844,16 @@ function printTransform(){
 }
 
 
-initOptions();resetSample()
+initOptions()
 const ref=takeSelection()
+if(!ref){
+ document.querySelector('main').inert=true
+ try{commonSender=senderProfile((await preferences())?.dispatch)}
+ catch{notify('기본 발송지를 불러오지 못했습니다. 발송지 설정에서 다시 확인하세요.')}
+ finally{document.querySelector('main').inert=false}
+}
+resetSample()
+updateSource()
 if(ref){
  document.querySelector('main').inert=true
  $('#sourceHelp').textContent='주문 정보를 불러오는 중입니다.'

@@ -72,3 +72,12 @@ dialog{border:0;border-radius:15px;width:min(410px,94vw);padding:22px;color:var(
 #receiverInfo dd{white-space:pre-line;overflow-wrap:anywhere;margin:0}
 #receiverInfo dt{color:var(--muted)}
 #receiverInfo label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#495b75}
+#senderSettings.needed{color:#ac390f;border-color:#eebca3;background:#fff6ef}
+#senderForm .senderPair{display:grid;grid-template-columns:1fr 1.2fr;gap:10px;margin:16px 0}
+#senderForm textarea{padding:9px 11px;height:72px;resize:vertical}
+#senderForm b{color:#ba421c;font-size:11px}
+#senderForm #senderError{color:#aa3217;font-weight:600}
+#senderForm #senderHint{margin-top:0;color:#536379}
+#senderForm #senderError:empty{display:none}
+#senderForm input:read-only,#senderForm textarea:read-only{background:#f5f7fa}
+@media(max-width:610px){.sourceStrip{flex-wrap:wrap}.sourceStrip div{flex:1 0 100%}.sourceStrip button{flex:1}.senderPair{grid-template-columns:1fr!important}}

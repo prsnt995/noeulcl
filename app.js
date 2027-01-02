@@ -1,6 +1,6 @@
 import {billing,profitReport,costKey,alertCandidates,linkWingClaims,lineCodes,suggestSiteName,cjNumber,cjLink,matchCjLabels,isClAdmin,nextSyncBatch,orderedWrites,variantKey,availableStock,planDispatch,orderLines,maskedPhone,websiteApi,claimActions,recordClaim,mergeImport,channelScope,parseWebsiteCsv,cloud,loadCloud,saveCloud,login,logout,authenticate,preferences,user,readMarkets} from './cloud.js'
 import {sellerChannels,salesSeries,withConnection,validQuery,connectionHealth,wingRetryDue,rememberLogin,loginRemembered} from './cloud.js'
-import {readyToPack,pickingList,pendingClaim,renewalState} from './cloud.js'
+import {senderDefaults,readyToPack,pickingList,pendingClaim,renewalState} from './cloud.js'
 const $=q=>document.querySelector(q)
 const carriers=['택배사 선택','CJ대한통운','한진택배','롯데택배','우체국택배','로젠택배','기타']
 const trackingSites=['','https://www.cjlogistics.com/ko/tool/parcel/tracking','https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillSch.do?mCode=MN038','https://www.lottegl.com/mobile/reservation/tracking/index','https://www.epost.go.kr/','https://www.ilogen.com/']
@@ -815,7 +815,7 @@ function claimForm(o,action){
 function printable(o){return [0,1,2,3,6,8,9].includes(o.status)}
 function labelForm(o,draft){
  if(!printable(o))return
- const data=draft||{...prefs.dispatch,recipient:o.recipient||o.person,phone:o.recipientPhone||phoneFor(o),postal:o.postal,address:o.address,note:o.deliveryNote,carrier:+o.carrier||prefs.dispatch?.carrier||1,tracking:o.tracking,...o.shippingLabel}
+ const data=draft||{...prefs.dispatch,...senderDefaults(prefs,o),recipient:o.recipient||o.person,phone:o.recipientPhone||phoneFor(o),postal:o.postal,address:o.address,note:o.deliveryNote,carrier:+o.carrier||prefs.dispatch?.carrier||1,tracking:o.tracking,...o.shippingLabel}
  const fields=[
   ['recipient','받는 분',30],['phone','연락처',20],['postal','우편번호',10],['tracking','송장번호',35],
   ['address','배송 주소 (상세 주소 포함)',120],['sender','보내는 분',30],['senderPhone','발송인 연락처',20],

@@ -35,3 +35,32 @@ test('Saved label overrides current order details without mixing old and new add
  assert.equal(fields.note,'경비실')
  assert.equal(fields.recipient,'이*을')
 })
+
+test('Sending addresses follow the connected store, with a shared default across orders',()=>{
+ const common={sender:'공통',senderPhone:'010-0000-1111',from:'기본 주소'}
+ const specific={sender:'전용',senderPhone:'010-0000-2222',from:'전용 주소'}
+ const opts={dispatch:{carrier:'1',fee:3100,returnAddress:'반품지'},sellers:{0:{connectionId:'shop-a'}},websites:[{connectionId:'shop-b'}]}
+ const a={channel:0,claimConnection:'shop-a'},b={channel:6,claimConnection:'shop-b'}
+ const prefs=scope.withSender(opts,null,'',{...common,recipient:'받는 분',address:'not for storage'})
+ const set=scope.withSender(prefs,b,'shop-b',specific)
+ assert.deepEqual(set.dispatch,{...opts.dispatch,...common})
+ assert.deepEqual(scope.senderDefaults(set,a),common)
+ assert.deepEqual(scope.senderDefaults(set,b),specific)
+ assert.equal(label({...b,num:'NEXT'},set).fields.from,specific.from)
+ assert.equal(label({...b,num:'NEXT'},set).fields.sender,'전용   010-0000-****')
+ assert.equal(label({...a,num:'OTHER'},set).fields.from,common.from)
+ const restored=scope.withSender(set,b,'shop-b',null)
+ assert.deepEqual(scope.senderDefaults(restored,b),common)
+ assert.equal(opts.senderByStore,undefined)
+})
+
+test('A reconnected store cannot inherit the previous store override in its slot',()=>{
+ const a={channel:3,claimConnection:'old'}
+ const first=scope.withSender({sellers:{3:{connectionId:'old'}}},a,'old',{from:'서울'})
+ const next={...first,sellers:{3:{connectionId:'other'}}}
+ assert.equal(scope.senderDefaults(next,a).from,'')
+ assert.equal(scope.senderDefaults(next,{channel:3,claimConnection:'other'}).from,'')
+ assert.throws(()=>scope.withSender(next,a,'old',{from:'다른 주소'}))
+ assert.throws(()=>scope.withSender(first,a,'old',{from:'  '}))
+ assert.throws(()=>scope.withSender(first,a,'old',{from:'a'.repeat(101)}))
+})

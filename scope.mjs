@@ -477,3 +477,36 @@ export function renewalState(date,today){
  const days=(when-Date.parse(today+'T00:00:00Z'))/86400000
  return {date,days,due:days<=14}
 }
+
+// Tie a store address to the connected account, never to a reusable slot or display name.
+export function senderStoreId(prefs,order){
+ const index=order?.channel
+ if(!Number.isSafeInteger(index)||index<0)return ''
+ const entry=index<6?prefs.sellers?.[index]:prefs.websites?.[index-6]
+ const id=entry?.connectionId
+ if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return ''
+ if(order.claimConnection&&order.claimConnection!==id)return ''
+ return id
+}
+export function senderProfile(value){
+ const text=key=>typeof value?.[key]==='string'?value[key].trim():''
+ return {sender:text('sender'),senderPhone:text('senderPhone'),from:text('from')}
+}
+export function senderDefaults(prefs,order){
+ const id=senderStoreId(prefs,order)
+ const own=id&&Object.hasOwn(prefs.senderByStore||{},id)?prefs.senderByStore[id]:null
+ return senderProfile(own||prefs.dispatch)
+}
+export function withSender(prefs,order,storeId,value){
+ const profile=senderProfile(value)
+ if(value!==null&&(!profile.from||profile.from.length>100||profile.sender.length>30||profile.senderPhone.length>20))throw Error('Invalid sender')
+ if(!storeId){
+  if(value===null)throw Error('Select a store')
+  return {...prefs,dispatch:{...prefs.dispatch,...profile}}
+ }
+ if(storeId!==senderStoreId(prefs,order))throw Error('Store changed')
+ const senderByStore={...prefs.senderByStore}
+ if(value===null)delete senderByStore[storeId]
+ else Object.defineProperty(senderByStore,storeId,{value:profile,enumerable:true,configurable:true,writable:true})
+ return {...prefs,senderByStore}
+}
