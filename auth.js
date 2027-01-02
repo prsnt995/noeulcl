@@ -127,6 +127,10 @@ export async function websiteApi(body){
  const response=await fetch('/api/sites',{method:'POST',redirect:'error',cache:'no-store',
  headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify(body)})
  const result=await response.json().catch(()=>({}))
+ if(body.action==='courier'){
+  if(!response.ok)throw Error(({conflict:'다른 창에서 설정이 바뀌었습니다. 새로고침 후 다시 확인하세요.',invalid:'고객번호와 발송지 입력 내용을 확인하세요.',invalidKey:'발급받은 API 키 형식을 확인하세요.',needContract:'CJ 주관고객번호를 먼저 입력하세요.',contractLocked:'계약 정보를 변경하려면 등록된 키를 교체하거나 삭제하세요.',confirmReplace:'API 키 교체 여부를 확인하세요.',limit:'잠시 후 다시 시도하세요.',subscription:'이용권 상태를 확인하세요.',login:'다시 로그인하세요.'})[result.error]||'저장된 설정을 확인할 수 없습니다. 잠시 후 다시 시도하세요.')
+  return result
+ }
  if(body.channel===1||body.action==='sync'){
   if(!response.ok&&Object.hasOwn(coupangMessages,result.error))throw Error(coupangMessages[result.error])
   if(result.pending===true){

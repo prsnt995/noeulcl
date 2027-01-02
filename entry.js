@@ -5,8 +5,13 @@ const adminPath=location.pathname==='/admin'||location.pathname==='/admin/'
 const adminLogin=adminPath||(cloud&&sessionStorage.getItem('clAdminReturn')==='1')
 if(!adminLogin)sessionStorage.removeItem('clAdminReturn')
 const editorPath=location.pathname==='/waybill'||location.pathname==='/waybill/'
+const courierPath=location.pathname==='/courier'||location.pathname==='/courier/'
 const editorReturn='clWaybillReturn'
+const courierReturn='clCourierReturn'
 function rememberEditor(){
+ sessionStorage.removeItem(courierReturn)
+ sessionStorage.removeItem(editorReturn)
+ if(courierPath&&!adminLogin)sessionStorage.setItem(courierReturn,String(Date.now()))
  if(editorPath&&!adminLogin)sessionStorage.setItem(editorReturn,String(Date.now()))
 }
 const form=document.querySelector('#entryForm')
@@ -95,7 +100,7 @@ async function openWorkspace(){
  }catch{
   sessionStorage.removeItem('noeulLogin')
   sessionStorage.removeItem('clRememberLogin')
-  history.replaceState(null,'',editorPath&&!adminLogin?'/waybill':'/')
+  history.replaceState(null,'',editorPath&&!adminLogin?'/waybill':courierPath&&!adminLogin?'/courier':'/')
   message.textContent=codeCallback?'인증 후 원래 창에서 이메일과 비밀번호로 로그인해 주세요.':'다시 로그인해주세요.'
   busy(false)
   return
@@ -108,13 +113,19 @@ async function openWorkspace(){
  }
  sessionStorage.noeulLogin='yes'
  sessionStorage.removeItem('clAdminReturn')
+ const courierAt=Number(sessionStorage.getItem(courierReturn))
+ sessionStorage.removeItem(courierReturn)
  const returnAt=Number(sessionStorage.getItem(editorReturn))
  sessionStorage.removeItem(editorReturn)
- if(!adminLogin&&!pricingPath&&!editorPath&&returnAt>0&&Date.now()-returnAt>=0&&Date.now()-returnAt<600000){
+ if(!adminLogin&&!pricingPath&&!editorPath&&!courierPath&&courierAt>0&&Date.now()-courierAt>=0&&Date.now()-courierAt<600000){
+  location.replace('/courier')
+  return
+ }
+ if(!adminLogin&&!pricingPath&&!editorPath&&!courierPath&&returnAt>0&&Date.now()-returnAt>=0&&Date.now()-returnAt<600000){
   location.replace('/waybill')
   return
  }
- history.replaceState(null,'',adminLogin?'/admin':editorPath?'/waybill':'/')
+ history.replaceState(null,'',adminLogin?'/admin':editorPath?'/waybill':courierPath?'/courier':'/')
  let plan
  if(!adminLogin){
   try{
@@ -128,7 +139,7 @@ async function openWorkspace(){
  }
  const style=document.createElement('link')
  style.rel='stylesheet'
- style.href=adminLogin?'/admin.css':editorPath?'/waybill.css':'/style.css'
+ style.href=adminLogin?'/admin.css':editorPath?'/waybill.css':courierPath?'/courier.css':'/style.css'
  style.onload=async()=>{
   document.querySelector('#entryStyle').remove()
   if(adminLogin){
@@ -138,7 +149,20 @@ async function openWorkspace(){
    try{await import('/admin.js')}catch{document.body.textContent='관리자 화면을 불러오지 못했습니다. 새로고침해주세요.'}
    return
   }
-  if(editorPath){
+  if(courierPath){
+   try{
+    const {startCourier}=await import('./courier.js')
+    document.body.className='courier'
+    document.title='NoeulCL · 택배사 설정'
+    document.body.replaceChildren(document.querySelector('#courierTemplate').content)
+    await startCourier()
+   }catch{
+    const back=document.createElement('a')
+    back.href='/';back.textContent='택배사 설정을 열 수 없습니다. 주문 목록으로 돌아가기'
+    document.body.replaceChildren(back)
+    return
+   }
+  }else if(editorPath){
    try{
     const {startWaybill}=await import('./waybill.js')
     const page=document.querySelector('#waybillTemplate')
@@ -161,7 +185,7 @@ async function openWorkspace(){
   const banner=document.createElement('a')
   banner.href='/pricing'
   banner.className='clPlan'
-  if(!plan.admin&&!editorPath)document.querySelector('main').prepend(banner)
+  if(!plan.admin&&!editorPath&&!courierPath)document.querySelector('main').prepend(banner)
   function display(p){
    const days=remaining(p)
    const warning=[7,3,1].includes(days)&&!p.pending?' · 만료 전 이용권을 갱신하세요':''

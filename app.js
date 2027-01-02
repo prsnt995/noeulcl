@@ -401,6 +401,9 @@ function previewCj(o){
   location.assign('/waybill')
  }catch{toast('주문을 연결할 수 없습니다. 편집기에서 주문을 선택하세요.')}
 }
+function courierLink(){
+ return cloud&&location.protocol==='https:'?'<a href="/courier" class="waybillLink">'+icon(2)+'<span><strong>택배사 설정</strong><small>계약 정보 · 발송지 · CJ API</small></span>'+icon(10)+'</a>':''
+}
 function waybillLink(o){
  if(o&&canPreviewCj(o))return '<button type="button" id="previewCj" class="waybillLink">'+icon(0)+'<span><strong>CJ 운송장 편집기</strong><small>저장된 주문 정보로 자동 입력</small></span><em>견본</em>'+icon(10)+'</button>'
  if(!cloud||location.protocol!=='https:')return ''
@@ -409,7 +412,7 @@ function waybillLink(o){
 $('#shipping').onclick=()=>{
  const items=scope().scoped.filter(printable)
  open('송장 관리',`<p>${modes[mode]} · ${items.length}건 · CJ는 조회를 누르면 해당 운송장으로 이동합니다. 다른 택배사는 번호를 복사해 조회하세요. 운송장 발급 및 배송 상태 변경은 자동으로 처리되지 않습니다.</p>
- ${waybillLink()}
+ ${waybillLink()}${courierLink()}
  <input id="findParcel" placeholder="주문번호, 상품명, 송장번호 검색" type="search">
  <div id="parcels"></div>`)
  function draw(){
@@ -1627,6 +1630,7 @@ function manualSite(){
  }
 }
 function operations(view='pack',selection){
+ if(view==='setup'&&cloud&&location.protocol==='https:'){location.assign('/courier');return}
  const stock=prefs.inventory||[], balances=availableStock(stock,orders)
  const cfg=prefs.dispatch||{}
  const sales=orders.filter(o=>o.mode===1)
@@ -1678,7 +1682,7 @@ function operations(view='pack',selection){
   work.innerHTML=`<div class="cjHeader"><div><h3>CJ대한통운 · CNPLUS</h3><small>주관고객번호 ${cfg.contract?'등록됨':'미등록'} · 직접 API 미연결</small></div><div class="opsBar"><a href="https://loisparcelp.cjlogistics.com/index.do" rel="noopener noreferrer" target="_blank">CJ 기업고객 로그인 ↗</a><button id="cjSettings">계약 정보</button></div></div>
   <div class="opsBar"><button id="cjTrack">배송 조회 ${linked.length}건</button><button id="cjPick">반품 · 회수 ${pickups.length}건</button><button id="cjLabels">발급 송장 가져오기</button></div>
   <div id="cjArea"></div>
-  <details class="cjGuide"><summary>자동 연동 신청 안내</summary><p>현재는 CJ에서 발급한 송장을 등록하고 공식 사이트에서 조회합니다. 자동 발번 및 회수 접수는 계약 담당자에게 API 연동을 신청하세요. 로그인 비밀번호나 비밀키는 입력하지 마세요.</p>
+  <details class="cjGuide"><summary>자동 연동 신청 안내</summary><p>현재는 CJ에서 발급한 송장을 등록하고 공식 사이트에서 조회합니다. 자동 발번 및 회수 접수는 계약 담당자에게 API 연동을 신청하세요. CNPLUS 로그인 비밀번호는 입력하지 마세요.</p>
   <p>${note}</p><button id="copyCjGuide">담당자 문의 문구 복사</button></details>`
   const area=$('#cjArea')
   $('#copyCjGuide').onclick=async e=>{try{await navigator.clipboard.writeText(note);$('#copyCjGuide').textContent='복사됨'}catch{msg.textContent='문의 문구를 직접 복사하세요.'}}
@@ -2052,7 +2056,7 @@ function renderDesk(base,sets,available){
  actions.hidden=ordersView
  actions.innerHTML=sales?'<select aria-label="매출 판매처" id="reportMarket">'+marketOptions+'</select><button data-act="cost" class="primary">원가 · 정산 입력</button>':
  stores?'<button data-act="allSync" '+(activeChannels().length&&location.protocol==='https:'&&cloud?'':'disabled')+'>전체 동기화</button><button data-act="settings" class="primary">＋ 판매처 추가</button>':
- view==='pack'?'<button data-act="labels">송장 관리</button><button data-act="ops" class="primary">출고 · 회수 도구</button>':
+ view==='pack'?(cloud&&location.protocol==='https:'?'<button data-act="courier">택배사 설정</button>':'')+'<button data-act="labels">송장 관리</button><button data-act="ops" class="primary">출고 · 회수 도구</button>':
  view==='claims'?'<button data-act="pickup">회수 관리</button><button data-desk="refunds">환불 관리 →</button>':'<button data-desk="claims">← 취소 · 반품 · 교환</button>'
  if(sales){
   $('#reportMarket').value=String(tab)
@@ -2253,6 +2257,7 @@ document.addEventListener('click',event=>{
   case 'cost':$('#costOpen').click();break
   case 'allSync':if(cloud&&location.protocol==='https:'){activeChannels().forEach(queueSync);toast('스토어별로 순차 동기화합니다.')}break
   case 'settings':$('#shops').click();break
+  case 'courier':operations('setup');break
   case 'labels':$('#shipping').click();break
   case 'ops':operations('pack');break
   case 'send':operations('send');break

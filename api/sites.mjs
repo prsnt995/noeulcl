@@ -1,3 +1,4 @@
+import {courierSetup} from '../lib/courier.mjs'
 import {labelReceiver} from '../lib/label-receiver.mjs'
 import {decideClaim} from '../lib/claim-decisions.mjs'
 import {wingClaims} from '../lib/wing-claims.mjs'
@@ -40,6 +41,7 @@ export default async function handler(req,res){
   const body=req.body
   requireOK(body&&JSON.stringify(body).length<6000)
   action=body.action
+  if(action==='courier')return courierSetup({user,body,key,url,apikey,auth},res)
   requireOK(['test','sync','startNoeul','labelReceiver','inspectNaver','cancelNaver','reviewClaim','submitClaim'].includes(action))
   channel=body.channel??6
   requireOK(Number.isSafeInteger(channel)&&(sellerChannels.includes(channel)||channel===5||channel>=6))
