@@ -1,0 +1,534 @@
+<header>
+ <a href="/" class="backDesk" aria-label="주문 관리로 돌아가기">← <span>주문 </span>목록</a><div class="brand" lang="en"><i></i>NoeulCL</div>
+ <span class="divider"></span><span class="crumb">출고 · 배송</span><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+<h1>운송장 편집기</h1><span class="demo">미리보기</span>
+ <div class="headBtns"><button id="save"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" />
+</svg>
+<span>양식 저장</span></button><button class="hot" id="print"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+  <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+  <rect x="6" y="14" width="12" height="8" rx="1" />
+</svg>
+<span>테스트 인쇄</span></button></div>
+</header>
+<main>
+ <div class="workspace">
+  <div class="shelf">
+   <div class="heading"><div class="badge"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" />
+  <path d="M12 22V12" />
+  <polyline points="3.29 7 12 12 20.71 7" />
+  <path d="m7.5 4.27 9 5.15" />
+</svg>
+</div><div><h2>CJ대한통운 <span>·</span> 짧은송장</h2><div id="dims"></div></div></div>
+   <div class="toolset">
+    <button class="mini" id="undo" title="실행 취소 (Ctrl + Z)" aria-label="실행 취소"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M9 14 4 9l5-5" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+</svg>
+</button>
+    <button class="mini" id="redo" title="다시 실행 (Ctrl + Shift + Z)" aria-label="다시 실행"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m15 14 5-5-5-5" />
+  <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" />
+</svg>
+</button>
+    <span class="divider"></span>
+    <button class="mini" id="minus" aria-label="축소"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+</svg>
+</button>
+    <button id="fit" title="화면에 맞추기">100%</button>
+    <button class="mini" id="plus" aria-label="확대"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</button>
+    <button class="mini" id="expand" title="화면에 맞추기" aria-label="화면에 맞추기"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+  <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+  <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+  <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+</svg>
+</button>
+   </div>
+  </div>
+  <div class="sourceStrip">
+   <div role="status"><strong id="sourceTitle">예시 주문</strong><span id="sourceHelp">주문을 선택하면 배송지와 상품 정보가 자동 입력됩니다.</span></div>
+   <button type="button" id="pickOrder">주문 선택</button>
+  </div>
+  <div id="stage">
+   <div id="mat">
+    <div id="frame">
+     <div id="dimX"><span></span></div><div id="dimY"><span></span></div>
+     <svg id="label" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" role="group" aria-label="운송장 편집 영역"></svg>
+    </div>
+   </div>
+  </div>
+  <div class="toolfoot"><div><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />
+</svg>
+<span>항목을 선택하고 끌어서 이동하세요.</span></div><div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 0.1 mm 이동</div><label><input id="grid" type="checkbox">격자</label></div>
+  <div class="notice"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <path d="M12 16v-4" />
+  <path d="M12 8h.01" />
+</svg>
+<div><b>출력 위치 확인용 견본입니다.</b> 바코드와 분류 코드는 예시이며, 실제 배송에는 CJ에서 발급한 운송장이 필요합니다.</div></div>
+ </div>
+ <aside>
+  <div class="tabs" role="tablist"><button data-tab="setup" role="tab" aria-selected="true"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10 5H3" />
+  <path d="M12 19H3" />
+  <path d="M14 3v4" />
+  <path d="M16 17v4" />
+  <path d="M21 12h-9" />
+  <path d="M21 19h-5" />
+  <path d="M21 5h-7" />
+  <path d="M8 10v4" />
+  <path d="M8 12H3" />
+</svg>
+용지 설정</button><button data-tab="edit" role="tab" aria-selected="false"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+  <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
+</svg>
+항목 편집</button><button data-tab="options" role="tab" aria-selected="false"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+  <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+  <rect x="6" y="14" width="12" height="8" rx="1" />
+</svg>
+출력 옵션</button></div>
+<div id="optionsTab" hidden class="padded">
+ <section class="setupPrinter">
+ <h3>프린터 설정 <span>견본</span></h3>
+ <select id="model" aria-label="프린터"><option value="d420">BIXOLON SLP-D420</option><option value="other">기타 라벨 프린터</option></select>
+ <p id="printerInfo"></p>
+ <div class="auto"><label><input type="checkbox" id="auto">주문 자동 출력 체험</label><small>실제 인쇄 안 함</small></div>
+ <div id="sim" hidden><div class="selection"><select id="event" aria-label="테스트 주문 상태"><option value="ready">결제 완료 · 송장 발급</option><option value="wait">결제 완료 · 발급 대기</option><option value="stop">취소 요청 · 출고 보류</option><option value="pending">결제 전</option></select><button id="simulate">주문 수신</button></div><p id="simResult" role="status">테스트 주문 1건으로 대기열을 확인하세요.</p></div>
+ </section>
+ <section>
+ <h3>출력 내용 · 순서 <span>위에서 아래 순서</span></h3>
+ <div id="itemOrder"></div>
+ <div id="itemSize" class="presets"><button data-glyph="1">보통</button><button data-glyph="1.24">크게</button><button data-glyph="1.46">많이 크게</button></div>
+ <p id="actualLines" hidden></p><div class="sampleInput"><label>상품명<input id="partName" value="5542" maxlength="55"></label><label>옵션<input id="partOption" value="브라운 M" maxlength="40"></label><label>타입<input id="partType" value="롱" maxlength="25"></label><label>수량<input id="partQty" value="1" type="number" min="1" max="9999"></label></div>
+ <label class="privacy"><input type="checkbox" id="anonymous">익명 상품명으로 출력</label>
+ <p>위 설정을 변경하면 상품 줄을 다시 만듭니다. 고객 정보와 예시 문구는 저장하지 않습니다.</p>
+ </section>
+ <div class="options"><button id="paperBack">용지 설정</button><button class="hot" id="editProduct">상품 줄 편집</button></div>
+</div>
+
+  <div id="setup" class="padded">
+   <section>
+    <h3>송장 타입</h3><select id="typeName" aria-label="송장 타입"><option value="90">짧은송장_신형(뒤집어)</option><option value="270">짧은송장_신형(반대 방향)</option><option value="0">가로 인쇄</option><option value="180">가로 인쇄 · 180°</option></select><h3>용지 크기 <span>mm</span></h3>
+    <div class="presets"><button data-size="125,100">125 × 100</button><button data-size="150,100">150 × 100</button><button data-size="160,100">160 × 100</button></div>
+    <div class="two"><label>가로<input type="number" id="width" min="60" max="300" step="0.1"></label><label>세로<input type="number" id="height" min="40" max="300" step="0.1"></label></div>
+   </section>
+   <section>
+    <h3>인쇄 방향</h3>
+    <div class="angles"><button data-rot="0"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="2" y="5" width="20" height="14" rx="2" />
+</svg>
+기본</button><button data-rot="90"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+  <path d="M21 3v5h-5" />
+</svg>
+오른쪽</button><button data-rot="270"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
+</svg>
+왼쪽</button><button data-rot="180"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 14v2" />
+  <path d="M12 20v2" />
+  <path d="M12 2v2" />
+  <path d="M12 8v2" />
+  <path d="M20.288 16.703A1 1 0 0 0 22 16V8a1 1 0 0 0-1.712-.703l-3.99 3.991a1 1 0 0 0-.001 1.424z" />
+  <path d="M3.712 16.703A1 1 0 0 1 2 16V8a1 1 0 0 1 1.712-.703l3.99 3.991a1 1 0 0 1 .001 1.424z" />
+</svg>
+180°</button></div>
+    <p id="roll"></p>
+   </section>
+   <section>
+    <h3>인쇄 위치 보정 <span>mm</span></h3>
+    <div class="two"><label>좌측 여백<input type="number" id="offsetX" step="0.1" min="-30" max="30"></label><label>상단 여백<input type="number" id="offsetY" step="0.1" min="-30" max="30"></label></div>
+    <p>회전 후 프린터 기준입니다. 양수는 오른쪽·아래로, 음수는 왼쪽·위로 이동합니다.</p>
+   </section>
+   <section>
+    <h3>용지 종류</h3>
+    <select id="paper" aria-label="용지 종류"><option value="full">백지 · 파란 양식 포함</option><option value="stock">전용지 · 검정 내용만 인쇄</option></select>
+    <div class="guide" id="guide"><label><input id="showBg" type="checkbox" checked>편집할 때 양식 표시</label></div>
+   </section>
+   <div class="options"><button id="reset"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
+</svg>
+기본값 복원</button><button id="load"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+</svg>
+양식 불러오기</button></div>
+  </div>
+  <div id="edit" hidden class="padded">
+   <section>
+    <h3>편집할 항목 <span id="counter"></span></h3>
+    <div class="selection"><button id="prev" class="mini" aria-label="이전 항목"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m15 18-6-6 6-6" />
+</svg>
+</button><select id="which" aria-label="편집할 항목"></select><button id="next" class="mini" aria-label="다음 항목"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+</button></div>
+    <label id="contentLabel">표시 내용<textarea autocomplete="off" id="content" rows="2" maxlength="350" placeholder="예시 문구를 입력하세요"></textarea></label>
+    <p id="barcodeHelp" hidden>선택한 바코드는 위치와 크기만 편집할 수 있습니다. 실사용 코드는 CJ 연동 후 발급받아야 합니다.</p>
+   </section>
+   <section>
+    <h3>위치와 크기 <span>mm</span></h3>
+    <div class="two"><label>가로 위치 X<input type="number" min="0" id="x" step="0.1"></label><label>세로 위치 Y<input type="number" min="0" id="y" step="0.1"></label><label>너비<input type="number" min="1" id="w" step="0.1"></label><label>높이<input type="number" min="1" id="h" step="0.1"></label></div>
+   </section>
+   <section id="typography">
+    <h3>글자 설정</h3>
+    <div class="two"><label>크기 (pt)<input id="font" type="number" min="4" max="100" step="0.5"></label><label>굵기<select id="weight"><option value="400">보통</option><option value="700">굵게</option><option value="900">아주 굵게</option></select></label></div>
+    <div class="presets align"><button data-align="left" aria-label="왼쪽 정렬"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 5H3" />
+  <path d="M15 12H3" />
+  <path d="M17 19H3" />
+</svg>
+</button><button data-align="center" aria-label="가운데 정렬"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 5H3" />
+  <path d="M17 12H7" />
+  <path d="M19 19H5" />
+</svg>
+</button><button data-align="right" aria-label="오른쪽 정렬"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 5H3" />
+  <path d="M21 12H9" />
+  <path d="M21 19H7" />
+</svg>
+</button></div>
+   </section>
+   <label class="checkrow"><input id="visible" type="checkbox">항목 표시</label>
+   <div class="options"><button id="restore"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
+</svg>
+항목 복원</button><button id="done" class="hot"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg>
+편집 완료</button></div>
+  </div>
+ </aside>
+</main>
+<div id="warning" role="alert" hidden></div><output id="msg" hidden></output>
+<dialog id="modal"><form method="dialog"><div class="dhead"><h2 id="modalTitle"></h2><button value="cancel" type="button" class="mini" id="closeDialog" aria-label="닫기"><svg
+  class="ico" aria-hidden="true"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg>
+</button></div><div id="modalBody"></div><div class="dialogBtns"><button type="button" id="cancel">취소</button><button id="confirm" class="hot" value="confirm">확인</button></div></form></dialog>
+<div id="printing"></div>

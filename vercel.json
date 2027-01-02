@@ -2,8 +2,11 @@
   "buildCommand": "node deploy.mjs",
   "outputDirectory": "dist",
   "functions": {"api/background.mjs":{"includeFiles":"ops/gateway-public.crt","maxDuration":60},"api/sites.mjs":{"includeFiles":"ops/gateway-public.crt","maxDuration":60}},
-  "rewrites": [{"source":"/pricing","destination":"/private.html"},{"source":"/admin","destination":"/private.html"}],
+  "rewrites": [{"source":"/waybill","destination":"/waybill-shell.html"},{"source":"/pricing","destination":"/private.html"},{"source":"/admin","destination":"/private.html"}],
   "headers": [{
+    "source": "/waybill",
+    "headers": [{"key":"X-Robots-Tag","value":"noindex, nofollow"}]
+  },{
     "source": "/admin/:path*",
     "headers": [{"key":"X-Robots-Tag","value":"noindex, nofollow"}]
   },{

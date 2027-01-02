@@ -1,9 +1,14 @@
-import {cloud,authenticate,signInWorkspace,registerWorkspace,billing,rememberLogin} from './cloud.js'
+import {cloud,user,authenticate,signInWorkspace,registerWorkspace,billing,rememberLogin} from './cloud.js'
 
 const pricingPath=location.pathname==='/pricing'||location.pathname==='/pricing/'
 const adminPath=location.pathname==='/admin'||location.pathname==='/admin/'
 const adminLogin=adminPath||(cloud&&sessionStorage.getItem('clAdminReturn')==='1')
 if(!adminLogin)sessionStorage.removeItem('clAdminReturn')
+const editorPath=location.pathname==='/waybill'||location.pathname==='/waybill/'
+const editorReturn='clWaybillReturn'
+function rememberEditor(){
+ if(editorPath&&!adminLogin)sessionStorage.setItem(editorReturn,String(Date.now()))
+}
 const form=document.querySelector('#entryForm')
 const message=form.querySelector('output')
 const password=form.querySelector('#pw')
@@ -11,6 +16,7 @@ const toggle=form.querySelector('.eye')
 const google=form.querySelector('.google')
 const remember=form.querySelector('#staySignedIn')
 function recordChoice(){
+ rememberEditor()
  if(remember.checked)sessionStorage.setItem('clRememberLogin','yes')
  else sessionStorage.removeItem('clRememberLogin')
 }
@@ -89,7 +95,7 @@ async function openWorkspace(){
  }catch{
   sessionStorage.removeItem('noeulLogin')
   sessionStorage.removeItem('clRememberLogin')
-  history.replaceState(null,'','/')
+  history.replaceState(null,'',editorPath&&!adminLogin?'/waybill':'/')
   message.textContent=codeCallback?'인증 후 원래 창에서 이메일과 비밀번호로 로그인해 주세요.':'다시 로그인해주세요.'
   busy(false)
   return
@@ -102,7 +108,13 @@ async function openWorkspace(){
  }
  sessionStorage.noeulLogin='yes'
  sessionStorage.removeItem('clAdminReturn')
- history.replaceState(null,'',adminLogin?'/admin':'/')
+ const returnAt=Number(sessionStorage.getItem(editorReturn))
+ sessionStorage.removeItem(editorReturn)
+ if(!adminLogin&&!pricingPath&&!editorPath&&returnAt>0&&Date.now()-returnAt>=0&&Date.now()-returnAt<600000){
+  location.replace('/waybill')
+  return
+ }
+ history.replaceState(null,'',adminLogin?'/admin':editorPath?'/waybill':'/')
  let plan
  if(!adminLogin){
   try{
@@ -116,7 +128,7 @@ async function openWorkspace(){
  }
  const style=document.createElement('link')
  style.rel='stylesheet'
- style.href=adminLogin?'/admin.css':'/style.css'
+ style.href=adminLogin?'/admin.css':editorPath?'/waybill.css':'/style.css'
  style.onload=async()=>{
   document.querySelector('#entryStyle').remove()
   if(adminLogin){
@@ -126,14 +138,30 @@ async function openWorkspace(){
    try{await import('/admin.js')}catch{document.body.textContent='관리자 화면을 불러오지 못했습니다. 새로고침해주세요.'}
    return
   }
-  document.body.className='desk'
-  document.body.replaceChildren(document.querySelector('#workspaceTemplate').content)
-  await import('./app.js')
+  if(editorPath){
+   try{
+    const {startWaybill}=await import('./waybill.js')
+    const page=document.querySelector('#waybillTemplate')
+    document.body.className='waybill'
+    document.title='NoeulCL · 운송장 편집기'
+    document.body.replaceChildren(page.content)
+    await startWaybill(user.id)
+   }catch{
+    const back=document.createElement('a')
+    back.href='/';back.textContent='편집기를 불러오지 못했습니다. 주문 목록으로 돌아가기'
+    document.body.replaceChildren(back)
+    return
+   }
+  }else{
+   document.body.className='desk'
+   document.body.replaceChildren(document.querySelector('#workspaceTemplate').content)
+   await import('./app.js')
+  }
   const {remaining,description}=await import('./plans.js')
   const banner=document.createElement('a')
   banner.href='/pricing'
   banner.className='clPlan'
-  if(!plan.admin)document.querySelector('main').prepend(banner)
+  if(!plan.admin&&!editorPath)document.querySelector('main').prepend(banner)
   function display(p){
    const days=remaining(p)
    const warning=[7,3,1].includes(days)&&!p.pending?' · 만료 전 이용권을 갱신하세요':''

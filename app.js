@@ -390,9 +390,26 @@ $('#shops').onclick=()=>{
  }
  savePreferences()
 }
+function canPreviewCj(o){
+ return cloud&&location.protocol==='https:'&&o.id&&readyToPack(o)&&[0,1].includes(Number(+o.carrier||o.shippingLabel?.carrier||0))
+}
+function previewCj(o){
+ if(!canPreviewCj(o))return
+ try{
+  // Pass an internal row reference only, never address data or the public order number.
+  sessionStorage.setItem('clWaybillSelection',JSON.stringify({owner:user.id,id:o.id,at:Date.now()}))
+  location.assign('/waybill')
+ }catch{toast('주문을 연결할 수 없습니다. 편집기에서 주문을 선택하세요.')}
+}
+function waybillLink(o){
+ if(o&&canPreviewCj(o))return '<button type="button" id="previewCj" class="waybillLink">'+icon(0)+'<span><strong>CJ 운송장 편집기</strong><small>저장된 주문 정보로 자동 입력</small></span><em>견본</em>'+icon(10)+'</button>'
+ if(!cloud||location.protocol!=='https:')return ''
+ return '<a href="/waybill" class="waybillLink">'+icon(0)+'<span><strong>CJ 운송장 편집기</strong><small>주문 자동 입력 · 용지 설정 · 테스트 인쇄</small></span><em>견본</em>'+icon(10)+'</a>'
+}
 $('#shipping').onclick=()=>{
  const items=scope().scoped.filter(printable)
  open('송장 관리',`<p>${modes[mode]} · ${items.length}건 · CJ는 조회를 누르면 해당 운송장으로 이동합니다. 다른 택배사는 번호를 복사해 조회하세요. 운송장 발급 및 배송 상태 변경은 자동으로 처리되지 않습니다.</p>
+ ${waybillLink()}
  <input id="findParcel" placeholder="주문번호, 상품명, 송장번호 검색" type="search">
  <div id="parcels"></div>`)
  function draw(){
@@ -402,12 +419,14 @@ $('#shipping').onclick=()=>{
  const link=+o.carrier===1?cjLink(o.tracking)||trackingSites[1]:trackingSites[o.carrier]
  return `<div class="parcel"><div><strong>${esc(itemSummary(o))}</strong><small>${esc(o.num)} · ${states[o.status]}</small><small>${+o.carrier?carriers[o.carrier]:''} ${esc(o.tracking)||'송장 미등록'}</small></div>
  ${o.tracking?`<button data-copy="${i}">복사</button>${link?`<a href="${link}" target="_blank" rel="noopener noreferrer">조회 ↗</a>`:''}`:''}
- <button data-label="${i}">라벨 인쇄</button><button data-edit="${i}">${o.tracking?'수정':'송장 등록'}</button></div>`
+ ${canPreviewCj(o)?'<button data-cj="'+i+'">CJ 미리보기</button>':''}
+ <button data-label="${i}">주소 라벨</button><button data-edit="${i}">${o.tracking?'수정':'송장 등록'}</button></div>`
  }).join('')||'<p>표시할 주문이 없습니다.</p>'
  }
  $('#findParcel').oninput=draw
  $('#parcels').onclick=async e=>{
  const b=e.target
+ if(b.dataset.cj!==undefined)previewCj(items[b.dataset.cj])
  if(b.dataset.label!==undefined)labelForm(items[b.dataset.label])
  if(b.dataset.edit!==undefined)edit(items[b.dataset.edit],true)
  if(b.dataset.copy!==undefined){
@@ -802,6 +821,7 @@ function labelForm(o,draft){
   ['address','배송 주소 (상세 주소 포함)',120],['sender','보내는 분',30],['senderPhone','발송인 연락처',20],
   ['from','보내는 주소',100],['note','배송 요청 사항',60]]
  open('배송 라벨',`<p>${esc(o.num)} · ${esc(o.product)} · ${esc(o.qty)}개</p>
+ ${waybillLink(o)}
  <form id="labelForm">
  <label class="wide">택배사<select name="carrier" required>${options(carriers,data.carrier).replace('value="0"','value="" disabled')}</select></label>
  ${fields.map(([k,title,max])=>`<label class="${max>35?'wide':''}">${title}${['note','tracking'].includes(k)?' (선택)':''}<input name="${k}" maxlength="${max}" value="${esc(data[k])}" ${['note','tracking'].includes(k)?'':'required'} autocomplete="off"></label>`).join('')}
@@ -811,6 +831,7 @@ function labelForm(o,draft){
  <button type="button" id="backLabel">주문 상세</button><button class="primary">미리보기</button></form>`)
  dialog.scrollTop=0
  $('#backLabel').onclick=()=>edit(o)
+ if($('#previewCj'))$('#previewCj').onclick=()=>previewCj(o)
  $('#labelForm').onsubmit=e=>{
   e.preventDefault()
   const d=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,v.trim()]))

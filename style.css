@@ -596,3 +596,14 @@ td .claimSummary{max-width:165px;white-space:normal;word-break:break-word;color:
  .desk .split .scroll{max-height:46dvh}
  .desk .pickBox{margin:0 7px 0 0}
 }
+
+.waybillLink{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid #f4d0c1;background:#fff8f4;color:#172034;border-radius:11px;text-decoration:none;margin:12px 0 16px}
+.waybillLink:hover,.waybillLink:focus-visible{border-color:#db491f}
+.waybillLink svg{width:19px;height:19px;color:#cd451e;flex:none}
+.waybillLink strong,.waybillLink small{display:block;line-height:1.5}
+.waybillLink small{font-size:12px;color:#617088}
+.waybillLink em{margin-left:auto;color:#ad3714;background:#ffeadd;font-size:12px;padding:4px 8px;font-style:normal;font-weight:700;border-radius:14px;white-space:nowrap}
+button.waybillLink{width:100%;height:auto;text-align:left;white-space:normal}
+#parcels .parcel{flex-wrap:wrap}
+#parcels .parcel>div{min-width:min(190px,100%)}
+#parcels [data-cj]{color:#b63b15;background:#fff6ef;border-color:#f4d0c1}
